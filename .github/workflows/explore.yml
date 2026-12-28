@@ -1,8 +1,9 @@
 name: Explore disc files
 
 # Read-only look at the sourced disc: unpacks the archive, extracts the disc with the
-# runtime's own extractor (nodtool), writes the file listing and the interesting slices
-# to the log. No compilation. Run by hand or when this file changes.
+# runtime's own extractor (nodtool), decompresses the menu files with n.exe (from the
+# MSM mod tool pack, under Wine) and dumps the textures, fonts and messages found in
+# them. No compilation. Run by hand or when this file changes.
 
 on:
   workflow_dispatch:
@@ -16,7 +17,7 @@ permissions:
 jobs:
   explore:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -47,73 +48,76 @@ jobs:
           echo "--- total files: $(wc -l < listing.txt)"
           echo "--- extensions:"
           grep -oE '\.[A-Za-z0-9]+$' listing.txt | tr 'A-Z' 'a-z' | sort | uniq -c | sort -rn | head -40
-          echo "--- top folders (3 deep):"
-          cut -d/ -f1-4 listing.txt | sort | uniq -c | sort -rn | head -60
-          echo "--- UI / menu / button / icon / key names:"
-          grep -iE 'menu|/ui|btn|button|key|prompt|icon|hint' listing.txt | head -150
-          echo "--- first 120 files:"
-          head -120 listing.txt
-          echo "--- disc listing size:"; wc -c listing.txt
 
-      - name: "Decompress probe: n.exe under Wine from the MSM mod tool pack"
+      - name: Decompress the menu files with n.exe
         run: |
           set -uo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq wine64 unzip || sudo apt-get install -y -qq wine unzip || true
           curl -fsSL -o tools-common.zip https://raw.githubusercontent.com/yoshakami/MSM-Deluxe-Tools/main/installer/Common.zip || true
-          ls -la tools-common.zip || true
           mkdir -p tools && unzip -q -o tools-common.zip -d tools || true
-          find tools -maxdepth 3 | head -80
-          echo "--- n tools:"
-          find tools -iname 'n.exe' -o -iname 'n' -type f | head
-          mkdir -p probe-in
-          cp extracted/files/menu/font/sEn.bin extracted/files/menu/mesg/UsEn.bin probe-in/ 2>/dev/null || true
-          cp extracted/files/lyt/lc10_UsEn/select/selMain.bin probe-in/ 2>/dev/null || true
-          ls -la probe-in
-          N=$(find tools -iname 'n.exe' | head -1)
-          if [ -n "$N" ]; then
-            cd probe-in
-            for f in *; do timeout 40 wine "$OLDPWD/$N" "$f" -x >/dev/null 2>&1 || timeout 40 wine "$OLDPWD/$N" -x "$f" >/dev/null 2>&1 || true; done
-            cd ..
-          fi
-          echo "--- after n -x:"
-          ls -la probe-in
+          N=$(find tools -iname 'n.exe' | head -1); echo "n.exe: $N"
+          rm -rf probe-in && mkdir -p probe-in
+          python3 - <<'EOF'
+          import shutil
+          from pathlib import Path
+          base = Path("extracted/files")
+          picks = []
+          lyt = base / "lyt" / "lc10_UsEn"
+          for p in sorted(lyt.rglob("*.bin")):
+              picks.append((p, f"lyt_{p.parent.name}_{p.name}"))
+          picks.append((base / "menu" / "font" / "mEn.bin", "font_mEn.bin"))
+          picks.append((base / "menu" / "font" / "sEn.bin", "font_sEn.bin"))
+          picks.append((base / "menu" / "mesg" / "UsEn.bin", "mesg_UsEn.bin"))
+          picks.append((base / "menu" / "bin" / "General_pack.bin", "bin_General_pack.bin"))
+          for nm in ("BA0101.bin", "DO0101.bin"):
+              picks.append((base / "menu" / "rulehelp" / "UsEn" / nm, f"rulehelp_{nm}"))
+          out = Path("probe-in")
+          for src, name in picks:
+              if src.is_file():
+                  shutil.copyfile(src, out / name)
+          print("picked", len(list(out.iterdir())))
+          EOF
+          cd probe-in
+          n=0
+          for f in *.bin; do
+            first=$(head -c 1 "$f")
+            if [ "$first" = "@" ]; then
+              timeout 60 wine "$OLDPWD/$N" "$f" -x >/dev/null 2>&1 && n=$((n+1)) || true
+            fi
+          done
+          cd ..
+          echo "decompressed: $n"
+          ls probe-in | head -20
+          ls probe-in | wc -l
 
-      - name: Probe the menu files
+      - name: Deep probe and texture dump
         run: |
           set -uo pipefail
-          python3 scripts/explore-probe.py | tee probe.txt
-          tail -c 6000 probe.txt
+          python3 scripts/explore-probe.py probe-in shots probe3.txt || true
+          tail -c 3000 probe3.txt || true
+          echo "--- shots:"
+          ls shots | wc -l
+          ls shots | head -40
 
-      - name: Probe the decompressed files
-        run: |
-          python3 - <<'EOF' | tee -a probe.txt
-          from pathlib import Path
-          import re
-          d = Path("probe-in")
-          for p in sorted(d.iterdir()):
-              b = p.read_bytes()
-              print(f"== {p.name}: {len(b)} B magic {b[:8]!r} TEX0 x{len(re.findall(b'TEX0', b))}")
-              utf16 = re.findall(rb"(?:[\x20-\x7e]\x00){3,}", b)
-              print("   utf16 strings:", len(utf16), [s.decode('utf-16le') for s in utf16[:30]])
-              asc = re.findall(rb"[\x20-\x7e]{5,}", b)
-              print("   ascii:", len(asc), [s.decode()[:40] for s in asc[:20]])
-          EOF
-          tail -c 4000 probe.txt
-
-      - name: Upload listing
+      - name: Upload probe files
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: disc-listing
           path: |
             listing.txt
-            probe.txt
+            probe3.txt
+            shots/
 
-      - name: Publish the listing on the playtest release (public, 108 KB)
+      - name: Publish the listing and textures on the playtest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp listing.txt disc-listing.txt
-          gh release view playtest >/dev/null 2>&1 || gh release create playtest --title "Play-test screenshots" --notes "Play-test shots and the disc file listing."
-          gh release upload playtest disc-listing.txt probe.txt --clobber
-
+          gh release view playtest >/dev/null 2>&1 || gh release create playtest --title "Play-test screenshots" --notes "Play-test shots, the disc file listing and the menu texture dump."
+          gh release upload playtest disc-listing.txt --clobber
+          [ -f probe3.txt ] && gh release upload playtest probe3.txt --clobber || true
+          if ls shots/*.png >/dev/null 2>&1; then
+            gh release upload playtest shots/*.png --clobber || true
+          fi
