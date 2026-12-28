@@ -447,60 +447,29 @@ def apply_text_rules(text):
     return text
 
 
-def parse_txt2(entry, e0, e1, debug=None):
-    """Finds the TXT2 section of an MSBT entry and returns a list of
-    (start_off, slot_end, text), or None."""
-    t = entry.find(b"TXT2", e0, e1)
+def txt2_strings(data, e0, e1):
+    """The NUL-terminated UTF-16BE strings in an MSBT entry's TXT2 section, found by
+    scanning the string area after the offset table, so the offset table's conventions
+    don't matter. Yields (start, end) byte ranges (end excludes the terminator)."""
+    t = data.find(b"TXT2", e0, e1)
     if t < 0 or t + 0x20 > e1:
-        return None
-    tsize = u32b(entry, t + 4)
+        return
+    tsize = u32b(data, t + 4)
     t_end = min(t + tsize, e1)
     if tsize < 0x18 or t_end > e1:
-        return None
-    count = u32b(entry, t + 0x10)
-    if not (0 < count < 20000) or t + 0x14 + count * 4 > t_end:
-        return None
-    offsets = [u32b(entry, t + 0x14 + i * 4) for i in range(count)]
-    # The offsets are measured from the TXT2 count word (TXT2 + 0x10).
-    for base_kind, base in (("c10", t + 0x10), ("area", t + 0x14 + count * 4),
-                            ("t14", t + 0x14), ("t", t)):
-        starts = [base + o for o in offsets]
-        bad = None
-        for i, s in enumerate(starts):
-            if s < t or s >= t_end:
-                bad = f"range[{i}]={s - t:#x}"
-                break
-            p = s
-            while p + 2 <= t_end:
-                if entry[p] == 0 and entry[p + 1] == 0:
-                    break
-                p += 2
-            else:
-                bad = f"nonul[{i}]={s - t:#x}"
-                break
-        if debug is not None and bad is None:
-            debug["bases"][base_kind] = debug["bases"].get(base_kind, 0) + 1
-        if bad is not None:
-            if debug is not None and base_kind == "c10":
-                debug["why"] = bad
-                debug["offs"] = [f"{o:#x}" for o in offsets[:16]]
-            continue
-        order = sorted(set(starts))
-        strings = []
-        for s in starts:
-            k = order.index(s)
-            slot_end = order[k + 1] if k + 1 < len(order) else t_end
-            p = s
-            while p + 2 <= t_end and (entry[p] or entry[p + 1]):
-                p += 2
-            raw = bytes(entry[s:p])
-            try:
-                text = raw.decode("utf-16-be")
-            except UnicodeDecodeError:
-                text = raw.decode("utf-16-be", errors="replace")
-            strings.append((s, slot_end, text))
-        return strings
-    return None
+        return
+    count = u32b(data, t + 0x10)
+    start = t + 0x14 + (count * 4 if 0 < count < 70000 else 0)
+    if start >= t_end:
+        start = t + 0x14
+    p = start
+    while p + 2 <= t_end:
+        s = p
+        while p + 2 <= t_end and (data[p] or data[p + 1]):
+            p += 2
+        if p > s:
+            yield s, p
+        p += 2
 
 
 def patch_msbt_file(data, notes, verbose=False):
@@ -510,12 +479,10 @@ def patch_msbt_file(data, notes, verbose=False):
         return False
     replaced = 0
     scanned = 0
-    parsed_files = 0
+    no_txt2 = 0
     total_strings = 0
-    failed = 0
     pua = {}
     samples = []
-    debug = {"bases": {}, "why": "", "offs": []}
     for e in entries:
         if e["type"] != 0 or e["size"] < 0x20:
             continue
@@ -523,39 +490,35 @@ def patch_msbt_file(data, notes, verbose=False):
         if data[e0:e0 + 8] != b"MsgStdBn":
             continue
         scanned += 1
-        parsed = parse_txt2(data, e0, e1, debug)
-        if parsed is None:
-            failed += 1
-            if failed <= 2:
-                t = data.find(b"TXT2", e0, e1)
-                if t >= 0 and t + 0x30 < e1:
-                    notes.append(f"msbt:failed {e['name']} t={t - e0} "
-                                 f"tsize={u32b(data, t + 4):#x} count={u32b(data, t + 0x10)} "
-                                 f"why={debug['why']} offs={','.join(debug['offs'])} "
-                                 f"safehdr={bytes(data[t:t + 0x18]).hex()}")
-                else:
-                    notes.append(f"msbt:failed {e['name']} no TXT2")
+        if data.find(b"TXT2", e0, e1) < 0:
+            no_txt2 += 1
             continue
-        parsed_files += 1
-        for s, slot_end, text in parsed:
+        for s, p in txt2_strings(data, e0, e1):
+            if p - s > 4000:
+                continue
             total_strings += 1
+            raw = bytes(data[s:p])
+            try:
+                text = raw.decode("utf-16-be")
+            except UnicodeDecodeError:
+                text = raw.decode("utf-16-be", errors="replace")
             for ch in text:
                 if 0xE000 <= ord(ch) <= 0xE0FF:
                     pua[ord(ch)] = pua.get(ord(ch), 0) + 1
-            if len(samples) < 6 and ("Button" in text or "Wii" in text):
-                samples.append(repr(text[:40]))
             new = apply_text_rules(text)
             if new == text:
                 continue
             blob = new.encode("utf-16-be") + b"\0\0"
-            if len(blob) > slot_end - s:
-                if verbose and len(samples) < 12:
-                    samples.append("SKIP:" + repr(text[:30]))
+            if len(blob) > (p - s) + 2:
+                if verbose and len(samples) < 10:
+                    samples.append("SKIP:" + repr(text[:34]))
                 continue
+            if len(samples) < 6:
+                samples.append(repr(text[:44]) + " => " + repr(new[:44]))
             data[s:s + len(blob)] = blob
             replaced += 1
-    notes.append(f"msbt:{replaced} replaced, {total_strings} strings in {parsed_files}/"
-                 f"{scanned} files parsed ({failed} failed) bases={debug['bases']}")
+    notes.append(f"msbt:{replaced} replaced, {total_strings} strings in {scanned} files "
+                 f"({no_txt2} without TXT2)")
     if samples:
         notes.append("msbt:samples " + " | ".join(samples))
     if pua:
