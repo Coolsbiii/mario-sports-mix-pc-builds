@@ -44,14 +44,16 @@ GAME_PID=$!
   sleep 10
   echo "shot $HERE/smoke/shot-1.ppm" >&9
   for n in 2 3 4 5 6 7 8 9 10 11 12; do
-    sleep 3
+    sleep 5
     echo "press a" >&9
     sleep 3
     echo "shot $HERE/smoke/shot-$n.ppm" >&9
   done
   # Dodgeball mode select: pointer onto the Exhibition button (top right), then click A.
+  # The x values are scaled by the 1.415 Mario Sports Mix moved its cursor per pointer x
+  # before the runtime's REACH_X was cut to 177 (scripts/patch-runtime.py).
   sleep 2
-  echo "pointer 0.47 -0.39" >&9
+  echo "pointer 0.66 -0.39" >&9
   sleep 3
   echo "shot $HERE/smoke/shot-13.ppm" >&9
   sleep 2
@@ -59,12 +61,11 @@ GAME_PID=$!
   sleep 5
   echo "shot $HERE/smoke/shot-14.ppm" >&9
   # Exhibition player-count screen: pointer onto the 1P tile, click A. The game clamps its
-  # cursor at the screen's inner edge and the dots travel further per unit than the tile,
-  # so come from the middle and stop at -0.32 (cursor lands inside the tile, not at its edge).
+  # cursor at the screen's inner edge, so come from the middle and stop inside the tile.
   sleep 2
   echo "pointer 0.0 -0.36" >&9
   sleep 2
-  echo "pointer -0.32 -0.36" >&9
+  echo "pointer -0.45 -0.36" >&9
   sleep 3
   echo "shot $HERE/smoke/shot-15.ppm" >&9
   sleep 2
@@ -73,7 +74,7 @@ GAME_PID=$!
   echo "shot $HERE/smoke/shot-16.ppm" >&9
   # Single Player matchup screen: pointer onto "2 on 2" (top right button), click A.
   sleep 2
-  echo "pointer 0.34 -0.30" >&9
+  echo "pointer 0.48 -0.30" >&9
   sleep 3
   echo "shot $HERE/smoke/shot-17.ppm" >&9
   sleep 2
@@ -85,7 +86,7 @@ GAME_PID=$!
   echo "shot $HERE/smoke/shot-19.ppm" >&9
   echo "pointer 0.0 0.10" >&9
   sleep 2
-  echo "pointer -0.30 0.10" >&9
+  echo "pointer -0.42 0.10" >&9
   sleep 3
   echo "shot $HERE/smoke/shot-20.ppm" >&9
   sleep 2

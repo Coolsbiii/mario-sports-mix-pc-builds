@@ -5,6 +5,13 @@
    so a .wrd disc image over 2 GB fails stat() with EOVERFLOW ("Value too large for
    defined data type") and the game never starts. Same two-line fix as upstream commit
    718e4636 on the windows-large-discs branch.
+2. A connected controller passed its pointer to the player on every poll, even when its
+   gyro and stick had not moved it. A pad's pointer sits at (0, 0), the middle, so that
+   erased the mouse's pointer every few milliseconds and the game's cursor stayed in the
+   middle. Now the pad's pointer is passed on only when the pad itself moved it.
+3. Mario Sports Mix moves its cursor 1.415 times the pointer's x (measured on its menus
+   through the smoke test's pointer commands), so REACH_X = 250 over-reaches every edge.
+   177 puts the cursor at the mouse's position instead.
 
 Idempotent: running it twice changes nothing. Usage: patch-runtime.py <runtime folder>
 """
@@ -17,16 +24,61 @@ FIX = ('if WINDOWS:\n'
        '    # 2 GB fails stat() with EOVERFLOW and fseeko() past 2 GB fails silently.\n'
        '    FLAGS += " -D_FILE_OFFSET_BITS=64"\n')
 
+PAD_FIELDS_ANCHOR = ('  PadPointer pointer;\n'
+                     '  float accel[3], nunchuk_accel[3], gyro[3];')
+PAD_FIELDS_FIX = ('  PadPointer pointer;\n'
+                  '  float sent_x, sent_y;  // The pointer last passed on, so a pad at rest leaves the mouse alone.\n'
+                  '  float accel[3], nunchuk_accel[3], gyro[3];')
+PAD_CALL_ANCHOR = '  if (settings->pointer & (POINTER_GYRO | POINTER_STICK)) input_pointer(player, pad->pointer.x, pad->pointer.y);'
+PAD_CALL_FIX = ('  // Only when the controller itself moved its pointer: a pad at rest sits at 0, 0\n'
+                '  // (the middle), and writing that on every poll erased the mouse pointer.\n'
+                '  if ((settings->pointer & (POINTER_GYRO | POINTER_STICK)) &&\n'
+                '      (pad->pointer.x != pad->sent_x || pad->pointer.y != pad->sent_y)) {\n'
+                '    pad->sent_x = pad->pointer.x;\n'
+                '    pad->sent_y = pad->pointer.y;\n'
+                '    input_pointer(player, pad->pointer.x, pad->pointer.y);\n'
+                '  }')
+
+REACH_ANCHOR = 'static const float REACH_X = 250, REACH_Y = 226, LIGHTS_APART = 130;'
+REACH_FIX = ('// Mario Sports Mix moves its cursor 1.415 times the pointer x, so 250 over-reaches\n'
+             '// the screen; 177 puts the cursor under the mouse (measured with the smoke test).\n'
+             'static const float REACH_X = 177, REACH_Y = 226, LIGHTS_APART = 130;')
+
 
 def patch(runtime_dir):
+    notes = []
     path = Path(runtime_dir) / "recomp/translate/build_file.py"
     text = path.read_text()
     if "FILE_OFFSET_BITS" in text:
-        return "already patched"
-    if ANCHOR not in text:
+        notes.append("already patched -D_FILE_OFFSET_BITS=64")
+    elif ANCHOR not in text:
         raise SystemExit(f"patch-runtime: anchor missing in {path} (runtime checkout changed?)")
-    path.write_text(text.replace(ANCHOR, FIX + ANCHOR, 1))
-    return "patched -D_FILE_OFFSET_BITS=64"
+    else:
+        path.write_text(text.replace(ANCHOR, FIX + ANCHOR, 1))
+        notes.append("patched -D_FILE_OFFSET_BITS=64")
+
+    pads = Path(runtime_dir) / "recomp/runtime/pads.c"
+    text = pads.read_text()
+    if "sent_x" in text:
+        notes.append("already patched pads.c pointer")
+    elif PAD_FIELDS_ANCHOR not in text or PAD_CALL_ANCHOR not in text:
+        raise SystemExit(f"patch-runtime: pads.c anchors missing in {pads} (runtime checkout changed?)")
+    else:
+        text = text.replace(PAD_FIELDS_ANCHOR, PAD_FIELDS_FIX, 1)
+        text = text.replace(PAD_CALL_ANCHOR, PAD_CALL_FIX, 1)
+        pads.write_text(text)
+        notes.append("patched pads.c pointer (a resting pad no longer erases the mouse)")
+
+    camera = Path(runtime_dir) / "recomp/runtime/wii_camera.c"
+    text = camera.read_text()
+    if "REACH_X = 177" in text:
+        notes.append("already patched wii_camera.c reach")
+    elif REACH_ANCHOR not in text:
+        raise SystemExit(f"patch-runtime: wii_camera.c anchor missing in {camera} (runtime checkout changed?)")
+    else:
+        camera.write_text(text.replace(REACH_ANCHOR, REACH_FIX, 1))
+        notes.append("patched wii_camera.c REACH_X = 177")
+    return "; ".join(notes)
 
 
 if __name__ == "__main__":
