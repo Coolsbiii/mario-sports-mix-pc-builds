@@ -461,7 +461,8 @@ def parse_txt2(entry, e0, e1):
     if not (0 < count < 20000) or t + 0x14 + count * 4 > t_end:
         return None
     offsets = [u32b(entry, t + 0x14 + i * 4) for i in range(count)]
-    for base in (t + 0x14 + count * 4, t + 0x14, t):
+    # The offsets are measured from the TXT2 count word (TXT2 + 0x10).
+    for base in (t + 0x10, t + 0x14 + count * 4, t + 0x14, t):
         starts = [base + o for o in offsets]
         if any(s < t or s >= t_end for s in starts):
             continue
