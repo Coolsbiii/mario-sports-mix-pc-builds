@@ -24,7 +24,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: disc/RMKE01.archive
-          key: msm-disc-${{ hashFiles('game.json') }}
+          key: msm-disc-rmke01
+          restore-keys: msm-disc-
 
       - name: Install build tools and software Vulkan
         run: |
@@ -88,7 +89,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: disc/RMKE01.archive
-          key: msm-disc-${{ hashFiles('game.json') }}
+          key: msm-disc-rmke01
+          restore-keys: msm-disc-
 
       - name: Build the port from the disc
         shell: pwsh

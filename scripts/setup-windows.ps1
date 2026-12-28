@@ -38,9 +38,10 @@ if ($Disc) {
   $ok = (Test-Path $archive) -and ((Get-FileHash $archive -Algorithm SHA1).Hash -ieq $sha1)
   if (-not $ok) {
     Write-Host "Downloading the disc image..."
-    # Resume across attempts; a stall under 50 KB/s for a minute counts as a failed attempt.
-    for ($attempt = 1; $attempt -le 5; $attempt++) {
-      & curl.exe -fL -C - --speed-limit 50000 --speed-time 60 -o $archive $game.disc.source
+    # Resume across attempts. An attempt ends after 20 min or when the speed drops below
+    # 200 KB/s for 30 s (a crawling connection that would otherwise run for hours).
+    for ($attempt = 1; $attempt -le 8; $attempt++) {
+      & curl.exe -fL -C - --max-time 1200 --speed-limit 200000 --speed-time 30 -o $archive $game.disc.source
       if ($LASTEXITCODE -eq 0) {
         $ok = (Get-FileHash $archive -Algorithm SHA1).Hash -ieq $sha1
         if ($ok) { break }

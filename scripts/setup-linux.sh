@@ -45,9 +45,10 @@ if [ "$DISC" = "--fetch" ]; then
   ARCHIVE="$HERE/disc/$ID.archive"
   if [ ! -f "$ARCHIVE" ] || ! echo "$DISC_SHA1  $ARCHIVE" | sha1sum -c - >/dev/null 2>&1; then
     echo "Downloading the disc image from $DISC_URL"
-    # Resume across attempts; a stall under 50 KB/s for a minute counts as a failed attempt.
-    for attempt in 1 2 3 4 5; do
-      curl -fL -C - --speed-limit 50000 --speed-time 60 -o "$ARCHIVE" "$DISC_URL" && break
+    # Resume across attempts. An attempt ends after 20 min or when the speed drops below
+    # 200 KB/s for 30 s (a crawling connection that would otherwise run for hours).
+    for attempt in 1 2 3 4 5 6 7 8; do
+      curl -fL -C - --max-time 1200 --speed-limit 200000 --speed-time 30 -o "$ARCHIVE" "$DISC_URL" && break
       echo "Download attempt $attempt failed, retrying in 10 s..."
       sleep 10
     done
