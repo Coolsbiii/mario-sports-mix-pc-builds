@@ -442,19 +442,23 @@ def dump_msbt(data, start, say, strings_out):
     if p < 0:
         return
     enc = data[start + 0x0C]
+    tsize = u32b(data, p + 4)
     count = u32b(data, p + 0x10)
-    say(f"  MSBT @0x{start:x}: enc={enc} TXT2 @0x{p:x} count={count} "
+    say(f"  MSBT @0x{start:x}: enc={enc} TXT2 @0x{p:x} count={count} tsize=0x{tsize:x} "
         f"head={data[start:start + 0x20].hex()}")
-    if not (0 < count < 100000):
+    if not (0 < count <= 4000) or tsize > len(data) - p or tsize < 0x14 + count * 4:
         return
+    table_end = p + 0x14 + count * 4
     for k in range(count):
         off = u32b(data, p + 0x14 + 4 * k)
         q = p + 0x10 + off
-        if q + 2 > len(data):
+        if not (table_end <= q < p + tsize):
+            strings_out.append(f"[{k}] <bad offset 0x{off:x}>")
             continue
+        end = min(p + tsize, q + 800)
         s = []
         j = q
-        while j + 2 <= len(data):
+        while j + 2 <= end:
             cu = u16b(data, j)
             if cu == 0:
                 break
