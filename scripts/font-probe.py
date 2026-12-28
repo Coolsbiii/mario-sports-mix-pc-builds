@@ -249,7 +249,7 @@ def probe_font(data, finf, base, entry_end, stem, fi, out_dir, out):
         cols_sheet = min(8, len(pua))
         rows_sheet = (len(pua) + cols_sheet - 1) // cols_sheet
         sw, sh = cols_sheet * (cw + 2), rows_sheet * (ch + 2)
-        sheet = bytearray(sw * sh * 4)
+        sheet = bytearray(bytes((56, 60, 70, 255)) * (sw * sh))
         cache = {}
         for idx, code in enumerate(pua):
             g = glyph[code]
@@ -265,6 +265,10 @@ def probe_font(data, finf, base, entry_end, stem, fi, out_dir, out):
             gy = (cell // cols) * ch
             ox = (idx % cols_sheet) * (cw + 2) + 1
             oy = (idx // cols_sheet) * (ch + 2) + 1
+            ascii_rows = []
+            step_x = max(1, cw // 16)
+            step_y = max(1, ch // 18)
+            ink_px = 0
             for yy in range(ch):
                 sy = gy + yy
                 if sy >= h:
@@ -274,12 +278,49 @@ def probe_font(data, finf, base, entry_end, stem, fi, out_dir, out):
                     if sx >= w:
                         break
                     si = (sy * w + sx) * 4
+                    r, g_, b, a = rgba[si:si + 4]
                     di = ((oy + yy) * sw + ox + xx) * 4
-                    sheet[di:di + 4] = rgba[si:si + 4]
+                    if a > 24:
+                        # blend the glyph colour over the dark backdrop
+                        sheet[di] = (r * a + 56 * (255 - a)) // 255
+                        sheet[di + 1] = (g_ * a + 60 * (255 - a)) // 255
+                        sheet[di + 2] = (b * a + 70 * (255 - a)) // 255
+                        sheet[di + 3] = 255
+                        ink_px += 1
+            for ry in range(0, ch, step_y):
+                line = []
+                for rx in range(0, cw, step_x):
+                    hit = 0
+                    for dy in range(ry, min(ry + step_y, ch)):
+                        sy = gy + dy
+                        if sy >= h:
+                            break
+                        for dx in range(rx, min(rx + step_x, cw)):
+                            sx = gx + dx
+                            if sx >= w:
+                                break
+                            if rgba[(sy * w + sx) * 4 + 3] > 24:
+                                hit += 1
+                    line.append("#" if hit >= max(1, (step_x * step_y) // 3) else ".")
+                ascii_rows.append("".join(line))
+            out.append(f"      cell {idx:02d} {code:04x} glyph={g} ink={ink_px}:")
+            out.extend("        " + row for row in ascii_rows)
         name = f"pua_{stem}_{fi}.png"
         td.write_png(out_dir / name, sw, sh, sheet)
         out.append(f"      wrote {name} ({sw}x{sh}, {len(pua)} cells, row-major): "
                    + " ".join(f"{i}:{c:04x}" for i, c in enumerate(pua)))
+    # GLGR sheet-length table check
+    if comp_lens:
+        g_off = base + 0x10
+        if data[g_off:g_off + 4] == b"GLGR":
+            g_size = u32(data, g_off + 4)
+            glgr = data[g_off:g_off + g_size]
+            seq = b"".join(x.to_bytes(4, "big") for x in comp_lens)
+            pos = glgr.find(seq)
+            out.append(f"      GLGR @0x{g_off:x} size=0x{g_size:x} first={glgr[:48].hex()} "
+                       f"lens_table_at={pos}")
+        else:
+            out.append(f"      no GLGR at 0x{g_off:x}: {data[g_off:g_off + 8].hex()}")
     # pointers into the font in the entry preamble
     hits = []
     for cand, label in ((x, "X"), (y, "Y"), (z, "Z"), (tex_off, "tex_off")):

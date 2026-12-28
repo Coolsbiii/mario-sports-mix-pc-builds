@@ -100,15 +100,18 @@ def fill_rect(buf, w, h, x0, y0, x1, y1, rgb, a=255):
             buf[i:i + 4] = bytes((r, g, b, a))
 
 
-def keycap(w, h, label, scale=None, dark=False):
-    """A keyboard key with the label on it, as an RGBA image of w x h."""
+def keycap(w, h, label, scale=None, dark=False, mono=False):
+    """A keyboard key with the label on it, as an RGBA image of w x h. `mono` draws a
+    black-and-white key for single-channel (I4/I8) glyph fonts, where 0 is transparent."""
     buf = new_rgba(w, h)
     if scale is None:
         max_scale = max(1, min((w - 4) // max(1, len(label) * (CHAR_W + CHAR_GAP) - CHAR_GAP),
                                (h - 4) // CHAR_H))
         scale = max(1, min(4, max_scale))
     tw, th = text_size(label, scale)
-    if dark:
+    if mono:
+        body, edge, shade, ink, hi = (255, 255, 255), (40, 40, 40), (170, 170, 170), (0, 0, 0), (255, 255, 255)
+    elif dark:
         body, edge, shade, ink, hi = (58, 62, 72), (18, 20, 26), (34, 37, 45), (245, 247, 252), (84, 89, 102)
     else:
         body, edge, shade, ink, hi = (238, 240, 246), (28, 30, 38), (176, 182, 196), (18, 20, 28), (255, 255, 255)
@@ -133,11 +136,13 @@ def keycap(w, h, label, scale=None, dark=False):
             i = (y * w + x) * 4
             buf[i:i + 4] = bytes((col[0], col[1], col[2], 255))
     if label:
+        bold = scale == 1 and w >= 24
+        tw += 1 if bold else 0
         x0 = (w - tw) // 2
         y0 = (h - th) // 2
         if len(label) > 1 and scale == 1:
             y0 = max(2, y0 - 1)
-        draw_text(buf, w, h, x0, y0, label, scale, ink, bold=(scale == 1 and w >= 24))
+        draw_text(buf, w, h, x0, y0, label, scale, ink, bold=bold)
     return buf
 
 
@@ -254,8 +259,18 @@ def _cmpr_block(pixels):
     c1 = _rgb888_to_565(*lo[:3])
     c2 = _rgb888_to_565(*hi[:3])
     transparent_possible = len(opaque) < 16
-    if transparent_possible and c1 > c2:
-        c1, c2 = c2, c1
+    if transparent_possible:
+        # c1 <= c2 turns the third palette entry into the transparent colour.
+        if c1 > c2:
+            c1, c2 = c2, c1
+    elif c1 <= c2:
+        # Opaque blocks need c1 > c2, else index 3 decodes as transparent.
+        if c1 < c2:
+            c1, c2 = c2, c1
+        elif c1 > 0:
+            c2 = c1 - 1
+        else:
+            c1, c2 = 1, 0
     pal = _cmpr_palette(c1, c2, transparent_possible)
     lines = [0, 0, 0, 0]
     for i, p in enumerate(pixels):
@@ -279,6 +294,82 @@ def _expand5(v):
 
 def _expand6(v):
     return (v << 2) | (v >> 4)
+
+
+# ------------------------------------------------- paletted (CI4 / CI8) art
+
+def palette_value(fmt, r, g, b, a):
+    """(r,g,b,a) -> 16-bit palette entry in the TPL palette format (0=IA8, 1=RGB565, 2=RGB5A3)."""
+    if fmt == 0:  # IA8
+        lum = (r * 77 + g * 150 + b * 29) >> 8
+        return (a << 8) | lum
+    if fmt == 1:  # RGB565
+        return _rgb888_to_565(r, g, b)
+    if a >= 248:
+        return 0x8000 | ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)
+    a3 = a >> 5
+    return (a3 << 12) | ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4)
+
+
+def quantize(rgba, max_colors):
+    """RGBA pixels -> (palette [(r,g,b,a)...], index bytes), with at most max_colors colours:
+    the most frequent colours are kept, anything else maps to the nearest of them."""
+    n = len(rgba) // 4
+    pixels = [bytes(rgba[i * 4:i * 4 + 4]) for i in range(n)]
+    counts = {}
+    for c in pixels:
+        counts[c] = counts.get(c, 0) + 1
+    if len(counts) <= max_colors:
+        pal = [tuple(c) for c in counts]
+        lookup = {c: i for i, c in enumerate(counts)}
+        return pal, bytearray(lookup[c] for c in pixels)
+    keep = sorted(counts, key=lambda c: -counts[c])[:max_colors]
+    pal = [tuple(c) for c in keep]
+    lookup = {}
+    indices = bytearray(n)
+    for i, c in enumerate(pixels):
+        j = lookup.get(c)
+        if j is None:
+            r, g, b, a = c
+            best, j = 1 << 30, 0
+            for k, (pr, pg, pb, pa) in enumerate(pal):
+                d = (r - pr) ** 2 + (g - pg) ** 2 + (b - pb) ** 2 + (a - pa) ** 2
+                if d < best:
+                    best, j = d, k
+            lookup[c] = j
+        indices[i] = j
+    return pal, indices
+
+
+def write_palette(data, pal_off, pal_count, pal_fmt, palette):
+    for i in range(pal_count):
+        r, g, b, a = palette[i] if i < len(palette) else (0, 0, 0, 0)
+        v = palette_value(pal_fmt, r, g, b, a)
+        data[pal_off + i * 2] = v >> 8
+        data[pal_off + i * 2 + 1] = v & 0xFF
+
+
+def write_ci_indices(orig, off, w, h, fmt, indices):
+    """Writes CI4/CI8 palette indices into a GX-tiled texture (same layout as the decoder)."""
+    data = bytearray(orig)
+    wb8 = (w + 7) >> 3
+    if fmt == 8:  # CI4
+        for y in range(h):
+            for x in range(w):
+                base = ((y >> 3) * wb8 + (x >> 3)) << 5
+                blk = ((y & 7) << 3) + (x & 7)
+                o = off + base + (blk >> 1)
+                v = indices[y * w + x] & 0x0F
+                if blk & 1:
+                    data[o] = (data[o] & 0xF0) | v
+                else:
+                    data[o] = (data[o] & 0x0F) | (v << 4)
+    else:  # CI8
+        for y in range(h):
+            for x in range(w):
+                base = ((y >> 2) * wb8 + (x >> 3)) << 5
+                data[off + base + ((y & 3) << 3) + (x & 7)] = indices[y * w + x]
+    return bytes(data)
 
 
 def _cmpr_palette(c1, c2, transparent_possible):

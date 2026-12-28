@@ -13,6 +13,8 @@ on:
       - 'scripts/tpl-dump.py'
       - 'scripts/font-probe.py'
       - 'scripts/msm-huf.py'
+      - 'scripts/apply-mod.py'
+      - 'scripts/msm-gfx.py'
 
 permissions:
   contents: write
@@ -121,15 +123,21 @@ jobs:
 
       - name: Test the prompts mod on the extracted disc
         run: |
-          set -uo pipefail
-          N=$(find tools -iname 'n.exe' | head -1)
-          NDIR=$(dirname "$N")
+          set -x
+          N=$(find tools -iname 'n.exe' | head -1 || true)
+          echo "n.exe: $N"
+          NDIR=$(dirname "${N:-tools/n.exe}")
           rm -rf previews modcheck.txt
-          WARGS=()
-          if command -v wine >/dev/null 2>&1; then WARGS=(--wine wine); fi
-          python3 scripts/apply-mod.py extracted --ndir "$NDIR" "${WARGS[@]}" --preview previews 2>&1 | tee modcheck.txt || true
-          echo "--- previews:"
-          ls previews 2>/dev/null | head -60 || true
+          mkdir -p previews
+          set +u
+          if command -v wine >/dev/null 2>&1; then
+            python3 scripts/apply-mod.py extracted --ndir "$NDIR" --wine wine --preview previews --verbose 2>&1 | tee modcheck.txt
+          else
+            python3 scripts/apply-mod.py extracted --ndir "$NDIR" --preview previews --verbose 2>&1 | tee modcheck.txt
+          fi
+          echo "mod test exit: ${PIPESTATUS[0]}"
+          ls -la modcheck.txt previews 2>&1 | head -40
+          head -c 4000 modcheck.txt
 
       - name: Upload probe files
         if: always()
