@@ -10,11 +10,12 @@ usage: explore-probe.py <probe-dir> <shots-dir> <report-file>
 """
 import re
 import sys
+import time
 import zlib
 from pathlib import Path
 
 BPP = {0: 4, 1: 8, 2: 8, 3: 16, 4: 16, 5: 16, 6: 32, 8: 4, 9: 8, 10: 16, 14: 4}
-BUDGET = {"left": 2_500_000}
+BUDGET = {"left": 1_500_000}
 
 
 def spend(px):
@@ -384,6 +385,10 @@ def parse_font_sections(data, say, prefix="", hint=0):
         bpp = BPP.get(fmt)
         one = (img_w * img_h * bpp // 8) if bpp else 0
         pages_wanted = img_count if img_count <= 6 else 2
+        if img_w * img_h > 200_000:
+            pages_wanted = 0  # big font pages are slow to decode pixel by pixel; skip
+        say(f"{prefix}  img head {data[base:base + 24].hex() if 0 <= base < len(data) else '-'}")
+        t0 = time.time()
         if (0 < img_w <= 1024 and 0 < img_h <= 1024 and 0 < img_count <= 32
                 and fmt in (0, 1, 2, 3, 4, 5, 6, 14) and base + img_size <= len(data)
                 and one == img_size and img_w * img_h * pages_wanted <= BUDGET["left"]):
@@ -393,6 +398,9 @@ def parse_font_sections(data, say, prefix="", hint=0):
                     break
                 spend(img_w * img_h)
                 pages.append(px)
+        if pages:
+            say(f"{prefix}  decoded {len(pages)} page(s) in {time.time() - t0:.1f}s "
+                f"(budget left {BUDGET['left']})")
         info.update(cell_w=cell_w, cell_h=cell_h, img_w=img_w, img_h=img_h, cols=cols, rows=rows,
                     img_count=img_count, fmt=fmt, pages=pages)
     cmap = spots.get("CMAP")
@@ -547,7 +555,8 @@ def main():
                 except Exception as exc:  # noqa: BLE001
                     say(f"      font parse failed: {exc}")
                     info = None
-                if info and info.get("pages") is not None:
+                want_sheet = (stem in sheet_stems or stem.startswith(("font_", "rulehelp_")))
+                if info and info.get("pages") is not None and want_sheet:
                     cells = []
                     pages = info["pages"]
                     per_img = max(1, info["cols"] * info["rows"])
@@ -561,8 +570,7 @@ def main():
                         cells.append(crop_cell(pages[pi], info["img_w"], col * info["cell_w"],
                                                row * info["cell_h"], info["cell_w"], info["cell_h"]))
                     sheet = cells_sheet(cells[:48], scale=2)
-                    if sheet and png_count < budget and (
-                            stem in sheet_stems or stem.startswith(("font_", "rulehelp_"))):
+                    if sheet and png_count < budget:
                         out = shots_dir / f"fnt__{stem}__{fi}.png"
                         write_png(out, *sheet)
                         png_count += 1
