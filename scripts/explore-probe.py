@@ -15,7 +15,7 @@ import zlib
 from pathlib import Path
 
 BPP = {0: 4, 1: 8, 2: 8, 3: 16, 4: 16, 5: 16, 6: 32, 8: 4, 9: 8, 10: 16, 14: 4}
-BUDGET = {"left": 1_500_000}
+BUDGET = {"left": 2_500_000}
 
 
 def spend(px):
@@ -498,19 +498,22 @@ def main():
         dec = p.with_name(p.stem + "_DECOMP.bin")
         entries.append((p, dec if dec.is_file() else p))
 
+    sheet_stems = {"lyt_cockpit_cptBA", "lyt_cockpit_cptBA0", "lyt_cockpit_cptDO",
+                   "lyt_cockpit_cptVO0", "lyt_cockpit_cptHO2", "lyt_cockpit_cptTO"}
+
     # The files whose output is needed most go first: the menu fonts and messages, the
-    # rule-help pages, the select and main layouts, then the in-game cockpit layouts.
+    # rule-help pages, the sample icon-font layouts, then select, main and the rest.
     def file_rank(entry):
         name = entry[1].name
+        stem = name.replace("_DECOMP.bin", "").replace(".bin", "")
+        if stem in sheet_stems:
+            return 3
         for rank, prefix in enumerate(("mesg_", "font_", "rulehelp_", "lyt_select_",
                                        "lyt_main_", "lyt_cockpit_")):
             if name.startswith(prefix):
-                return rank
+                return rank if rank < 3 else rank + 4
         return 9
     entries.sort(key=file_rank)
-
-    sheet_stems = {"lyt_cockpit_cptBA", "lyt_cockpit_cptBA0", "lyt_cockpit_cptDO",
-                   "lyt_cockpit_cptVO0", "lyt_cockpit_cptHO2", "lyt_cockpit_cptTO"}
 
     for orig, p in entries:
         print(f"probe: {p.name}", flush=True)
