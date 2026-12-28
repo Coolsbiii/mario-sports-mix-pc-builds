@@ -10,6 +10,8 @@ on:
   push:
     paths:
       - '.github/workflows/explore.yml'
+      - 'scripts/tpl-dump.py'
+      - 'scripts/font-probe.py'
 
 permissions:
   contents: write
@@ -101,6 +103,21 @@ jobs:
           ls shots | wc -l
           ls shots | head -40
 
+      - name: Dump the prompt textures to PNG
+        run: |
+          set -uo pipefail
+          rm -rf shots2
+          mkdir -p shots2
+          timeout -k 5 280 python3 scripts/tpl-dump.py probe-in shots2 || true
+          tail -c 2000 shots2/dump.txt || true
+
+      - name: Inspect the menu fonts (mEn / sEn)
+        run: |
+          set -uo pipefail
+          mkdir -p shots2
+          timeout -k 5 160 python3 scripts/font-probe.py shots2 probe-in/font_mEn_DECOMP.bin probe-in/font_sEn_DECOMP.bin || true
+          tail -c 4000 shots2/fontdiag.txt || true
+
       - name: Test the prompts mod on the extracted disc
         run: |
           set -uo pipefail
@@ -124,6 +141,7 @@ jobs:
             modcheck.txt
             shots/
             previews/
+            shots2/
 
       - name: Publish the listing and textures on the playtest release
         env:
@@ -139,4 +157,9 @@ jobs:
           fi
           if ls previews/prev_*.png >/dev/null 2>&1; then
             gh release upload playtest previews/prev_*.png --clobber || true
+          fi
+          [ -f shots2/dump.txt ] && gh release upload playtest shots2/dump.txt --clobber || true
+          [ -f shots2/fontdiag.txt ] && gh release upload playtest shots2/fontdiag.txt --clobber || true
+          if ls shots2/*.png >/dev/null 2>&1; then
+            gh release upload playtest shots2/*.png --clobber || true
           fi
