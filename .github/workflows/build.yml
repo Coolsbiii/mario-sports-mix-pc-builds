@@ -10,6 +10,8 @@ on:
     paths-ignore:
       - '.github/workflows/explore.yml'
       - 'scripts/explore-probe.py'
+      - 'scripts/tpl-dump.py'
+      - 'scripts/font-probe.py'
   workflow_dispatch:
 
 permissions:
@@ -37,10 +39,23 @@ jobs:
             libglfw3-dev libvulkan-dev libshaderc-dev libasound2-dev \
             libudev-dev libusb-1.0-0-dev libx11-dev libxext-dev libxrandr-dev \
             libxcursor-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
-            libwayland-dev libdbus-1-dev xvfb mesa-vulkan-drivers
+            libwayland-dev libdbus-1-dev xvfb mesa-vulkan-drivers wine64 \
+            || sudo apt-get install -y -qq clang ninja-build cmake pkg-config python3 unzip \
+            libglfw3-dev libvulkan-dev libshaderc-dev libasound2-dev \
+            libudev-dev libusb-1.0-0-dev libx11-dev libxext-dev libxrandr-dev \
+            libxcursor-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
+            libwayland-dev libdbus-1-dev xvfb mesa-vulkan-drivers wine
 
       - name: Build the port from the disc
         run: bash scripts/setup-linux.sh --fetch
+
+      - name: Free runner disk space
+        run: |
+          rm -rf disc/raw build/disc
+          rm -rf build/runtime/recomp/build-*/disc build/runtime/recomp/build-*/generated build/runtime/recomp/build-*/obj
+          rm -rf build/runtime/games
+          du -sh . || true
+          df -h / || true
 
       - name: "Play test: boot headless and save screenshots"
         run: bash scripts/smoke-linux.sh
@@ -59,8 +74,11 @@ jobs:
         run: |
           gh release view playtest >/dev/null 2>&1 || gh release create playtest \
             --title "Play-test screenshots" \
-            --notes "Screenshots from a headless boot (Xvfb + lavapipe) of the built Linux game, taken through the runtime's control pipe."
-          gh release upload playtest smoke/*.png smoke/run.log --clobber
+            --notes "Screenshots from a headless boot (Xvfb + lavapipe) of the built Linux game, taken through the runtime's control pipe." || true
+          for attempt in 1 2 3 4 5; do
+            if gh release upload playtest smoke/*.png smoke/run.log --clobber; then break; fi
+            sleep 10
+          done
 
   windows:
     name: Windows build
@@ -104,7 +122,7 @@ jobs:
       - name: Free runner disk space
         shell: pwsh
         run: |
-          Remove-Item -Recurse -Force disc\raw -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force disc\raw, build\disc, tools -ErrorAction SilentlyContinue
           Get-ChildItem build\runtime\recomp -Directory -Filter "build-*" | ForEach-Object {
             Remove-Item -Recurse -Force "$($_.FullName)\disc", "$($_.FullName)\generated", "$($_.FullName)\obj" -ErrorAction SilentlyContinue
           }

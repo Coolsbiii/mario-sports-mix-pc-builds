@@ -78,7 +78,8 @@ if ($LASTEXITCODE) { throw "Couldn't check out the runtime" }
 & $python "$here\scripts\patch-runtime.py" $runtime
 if ($LASTEXITCODE) { throw "patch-runtime failed" }
 
-# 4. Translate the disc's PowerPC code to C, compile it, pack it as one .wrd image.
+# 4. Extract the disc to a folder, apply the mouse-and-keyboard prompts mod, then
+#    translate the disc's PowerPC code to C, compile it and pack it as one .wrd image.
 if ($game.title_folder -and (Test-Path "$here\profile.txt")) {
   $data = "$runtime\recomp\build\title-data\$($game.title_folder)"
   if (-not (Test-Path "$data\profile.txt")) {
@@ -86,15 +87,32 @@ if ($game.title_folder -and (Test-Path "$here\profile.txt")) {
     Copy-Item "$here\profile.txt" $data
   }
 }
-$add = @("$runtime\recomp\tools\add_game.py", $Disc)
+$discDir = "$here\build\disc"
+& $python "$runtime\recomp\tools\extract_disc.py" $Disc --into $discDir --force
+if ($LASTEXITCODE) { throw "Extracting the disc failed" }
+if (Test-Path "$here\disc\raw") { Remove-Item -Recurse -Force "$here\disc\raw" }
+$tools = "$here\tools"
+New-Item -ItemType Directory -Force $tools | Out-Null
+$nExe = Get-ChildItem $tools -Recurse -Filter n.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $nExe) {
+  $commonZip = "$tools\Common.zip"
+  & curl.exe -fsSL -o $commonZip "https://raw.githubusercontent.com/yoshakami/MSM-Deluxe-Tools/main/installer/Common.zip"
+  if ($LASTEXITCODE) { throw "Downloading the n.exe tools failed" }
+  Expand-Archive -Path $commonZip -DestinationPath $tools -Force
+  $nExe = Get-ChildItem $tools -Recurse -Filter n.exe | Select-Object -First 1
+}
+if (-not $nExe) { throw "n.exe wasn't in the MSM tools archive" }
+& $python "$here\scripts\apply-mod.py" $discDir --ndir $nExe.DirectoryName
+if ($LASTEXITCODE) { throw "apply-mod failed" }
+$add = @("$runtime\recomp\tools\add_game.py", $discDir)
 if ($game.fifo_breakpoints) { $add += "--fifo-breakpoints" }
 if ($game.scale) { $add += @("--scale", $game.scale) }
 & $python @add
 if ($LASTEXITCODE) { throw "Building the game failed; see the messages above" }
 
-$extracted = Get-ChildItem "$runtime\recomp" -Directory -Filter "build-*" | Where-Object { Test-Path "$($_.FullName)\disc\sys\boot.bin" } | Select-Object -First 1
-if ($extracted) {
-  $got = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$($extracted.FullName)\disc\sys\boot.bin")[0..5])
+$gotBoot = "$discDir\sys\boot.bin"
+if (Test-Path $gotBoot) {
+  $got = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($gotBoot)[0..5])
   if ($got -ne $id) { Write-Warning "Your disc is $got; this port is configured for $id. It may still work." }
 }
 

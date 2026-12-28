@@ -64,10 +64,15 @@ if ($LASTEXITCODE) {
 $files = @(Get-ChildItem dist | ForEach-Object { $_.Name })
 # Bare file names from inside dist: absolute Windows paths (D:\...) tripped gh's CLI
 # argument handling ("no matches found for `D`") when the list held a single file.
-Push-Location dist
-& gh release upload $tag @files --clobber
-$uploadCode = $LASTEXITCODE
-Pop-Location
+$uploadCode = 1
+for ($attempt = 1; $attempt -le 5; $attempt++) {
+  Push-Location dist
+  & gh release upload $tag @files --clobber
+  $uploadCode = $LASTEXITCODE
+  Pop-Location
+  if (-not $uploadCode) { break }
+  Start-Sleep -Seconds 10
+}
 if ($uploadCode) { throw "gh release upload failed" }
 
 # A single zip replaces the old split volumes; clear them so the release has one download.

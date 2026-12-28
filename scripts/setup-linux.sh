@@ -89,18 +89,43 @@ if ! pkg-config --exists sdl3 2>/dev/null && ! ls "$SDL3_PREFIX"/lib*/libSDL3.so
   "$RUNTIME/recomp/tools/sdl3_setup.sh" --prefix "$SDL3_PREFIX"
 fi
 
-# 4. Translate the disc's PowerPC code to C, compile it, pack it as one .wrd image.
-#    The hot-code profile (from testing) says what to compile for speed from the start.
+# 4. Extract the disc to a folder, apply the mouse-and-keyboard prompts mod, then
+#    translate the disc's PowerPC code to C, compile it and pack it as one .wrd image.
 if [ -n "$TITLE_FOLDER" ] && [ -f "$HERE/profile.txt" ] && [ ! -f "$RUNTIME/recomp/build/title-data/$TITLE_FOLDER/profile.txt" ]; then
   mkdir -p "$RUNTIME/recomp/build/title-data/$TITLE_FOLDER"
   cp "$HERE/profile.txt" "$RUNTIME/recomp/build/title-data/$TITLE_FOLDER/"
 fi
-ARGS=("$DISC")
+DISC_DIR="$HERE/build/disc"
+python3 "$RUNTIME/recomp/tools/extract_disc.py" "$DISC" --into "$DISC_DIR" --force
+rm -rf "$HERE/disc/raw"
+TOOLS="$HERE/tools"
+mkdir -p "$TOOLS"
+if [ ! -f "$TOOLS/Common.zip" ]; then
+  curl -fsSL -o "$TOOLS/Common.zip" "https://raw.githubusercontent.com/yoshakami/MSM-Deluxe-Tools/main/installer/Common.zip" || true
+fi
+python3 - "$TOOLS" <<'PY'
+import pathlib, sys, zipfile
+tools = pathlib.Path(sys.argv[1])
+if not list(tools.rglob("n.exe")):
+    zipfile.ZipFile(tools / "Common.zip").extractall(tools)
+PY
+NEXE=$(find "$TOOLS" -iname 'n.exe' | head -1)
+[ -n "$NEXE" ] || { echo "n.exe (MSM mod tools) is missing"; exit 1; }
+MOD_ARGS=("$DISC_DIR" --ndir "$(dirname "$NEXE")")
+if command -v wine >/dev/null 2>&1; then
+  MOD_ARGS+=(--wine wine)
+elif command -v wine64 >/dev/null 2>&1; then
+  MOD_ARGS+=(--wine wine64)
+else
+  echo "wine is needed to run n.exe (apt install wine64)"; exit 1
+fi
+python3 "$HERE/scripts/apply-mod.py" "${MOD_ARGS[@]}"
+ARGS=("$DISC_DIR")
 [ "$BREAKPOINTS" = "True" ] && ARGS+=(--fifo-breakpoints)
 [ -n "$SCALE" ] && ARGS+=(--scale "$SCALE")
 python3 "$RUNTIME/recomp/tools/add_game.py" "${ARGS[@]}"
 
-GOT=$(head -c 6 "$RUNTIME"/recomp/build-*/disc/sys/boot.bin 2>/dev/null | head -c 6 || true)
+GOT=$(head -c 6 "$DISC_DIR"/sys/boot.bin 2>/dev/null | head -c 6 || true)
 [ -n "$GOT" ] && [ "$GOT" != "$ID" ] && echo "Note: your disc is $GOT; this port is configured for $ID. It may still work."
 
 # 5. A folder you can play from.

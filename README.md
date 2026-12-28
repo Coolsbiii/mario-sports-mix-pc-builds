@@ -7,11 +7,16 @@ scripts and is public so GitHub Actions runs free (the private repo's minutes ar
 **Downloads**
 
 - **Windows build**: the [`latest` release](../../releases/tag/latest) —
-  `mario-sports-mix-pc-windows.zip` (single zip, LZMA2 — open with 7-Zip or WinRAR). Extract,
+  `mario-sports-mix-pc-windows.zip` (single zip, LZMA — open with 7-Zip or WinRAR). Extract,
   then run `play\Play.bat`.
 - **Play-test screenshots**: the [`playtest` release](../../releases/tag/playtest) —
   `shot-N.png` from a headless boot (Xvfb + lavapipe) of the built Linux game, taken through
   the runtime's control pipe.
+- **Mouse and keyboard prompts**: the build applies `scripts/apply-mod.py` to the extracted
+  disc before translating it, redrawing the game's own Wii button icons (the `B` badge on
+  menu buttons and the icon fonts the HUD and how-to-play texts use) as the PC key that does
+  the job: A is the left mouse button, B the right, and the keyboard for the rest (see
+  `scripts/controllers.ini`). The files are repacked with `n.exe` from MSM-Deluxe-Tools.
 
 **What runs here**
 

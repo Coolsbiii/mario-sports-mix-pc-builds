@@ -26,8 +26,8 @@ export WII_RECOMP_SCALE=1
 PIPE_PATH="$HERE/smoke/control"
 export WII_RECOMP_CONTROL="$PIPE_PATH"
 
-# The game gets a hard 240 s ceiling (SIGKILL 10 s later if it ignores SIGTERM).
-timeout -k 10 240s bash -c 'cd play && exec ./wii-recomp "games/'"$ID"'.wrd"' > smoke/run.log 2>&1 &
+# The game gets a hard 280 s ceiling (SIGKILL 10 s later if it ignores SIGTERM).
+timeout -k 10 280s bash -c 'cd play && exec ./wii-recomp "games/'"$ID"'.wrd"' > smoke/run.log 2>&1 &
 GAME_PID=$!
 
 # Wait for the game to make its control pipe, then play it like a person at the keyboard:
@@ -85,14 +85,42 @@ GAME_PID=$!
   echo "shot $HERE/smoke/shot-20.ppm" >&9
   sleep 2
   echo "press a" >&9
-  sleep 5
+  sleep 4
   echo "shot $HERE/smoke/shot-21.ppm" >&9
-  for n in 22 23 24 25 26 27 28; do
-    sleep 4
-    echo "press a" >&9
-    sleep 3
-    echo "shot $HERE/smoke/shot-$n.ppm" >&9
-  done
+  # Try the other ways the character screen could want the pick: a held press, a
+  # click nearer the middle of the tile, D-pad focus + A, and the Mii button.
+  echo "hold a" >&9
+  sleep 1
+  echo "release a" >&9
+  sleep 3
+  echo "shot $HERE/smoke/shot-22.ppm" >&9
+  echo "pointer 0.0 0.10" >&9
+  sleep 1
+  echo "pointer -0.34 0.14" >&9
+  sleep 2
+  echo "shot $HERE/smoke/shot-23.ppm" >&9
+  sleep 1
+  echo "press a" >&9
+  sleep 4
+  echo "shot $HERE/smoke/shot-24.ppm" >&9
+  echo "press right" >&9
+  sleep 1
+  echo "press a" >&9
+  sleep 4
+  echo "shot $HERE/smoke/shot-25.ppm" >&9
+  echo "pointer 0.0 0.40" >&9
+  sleep 1
+  echo "pointer 0.02 0.55" >&9
+  sleep 2
+  echo "shot $HERE/smoke/shot-26.ppm" >&9
+  sleep 1
+  echo "press a" >&9
+  sleep 4
+  echo "shot $HERE/smoke/shot-27.ppm" >&9
+  sleep 1
+  echo "press b" >&9
+  sleep 3
+  echo "shot $HERE/smoke/shot-28.ppm" >&9
 ) &
 WRITER_PID=$!
 
