@@ -490,6 +490,20 @@ def main():
         dec = p.with_name(p.stem + "_DECOMP.bin")
         entries.append((p, dec if dec.is_file() else p))
 
+    # The files whose output is needed most go first: the menu fonts and messages, the
+    # rule-help pages, the select and main layouts, then the in-game cockpit layouts.
+    def file_rank(entry):
+        name = entry[1].name
+        for rank, prefix in enumerate(("mesg_", "font_", "rulehelp_", "lyt_select_",
+                                       "lyt_main_", "lyt_cockpit_")):
+            if name.startswith(prefix):
+                return rank
+        return 9
+    entries.sort(key=file_rank)
+
+    sheet_stems = {"lyt_cockpit_cptBA", "lyt_cockpit_cptBA0", "lyt_cockpit_cptDO",
+                   "lyt_cockpit_cptVO0", "lyt_cockpit_cptHO2", "lyt_cockpit_cptTO"}
+
     for orig, p in entries:
         print(f"probe: {p.name}", flush=True)
         data = p.read_bytes()
@@ -547,7 +561,8 @@ def main():
                         cells.append(crop_cell(pages[pi], info["img_w"], col * info["cell_w"],
                                                row * info["cell_h"], info["cell_w"], info["cell_h"]))
                     sheet = cells_sheet(cells[:48], scale=2)
-                    if sheet and png_count < budget:
+                    if sheet and png_count < budget and (
+                            stem in sheet_stems or stem.startswith(("font_", "rulehelp_"))):
                         out = shots_dir / f"fnt__{stem}__{fi}.png"
                         write_png(out, *sheet)
                         png_count += 1
