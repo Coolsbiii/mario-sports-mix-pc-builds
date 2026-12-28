@@ -59,7 +59,7 @@ Write-Host ("Single zip: {0}" -f $single)
 
 & gh release view $tag *> $null
 if ($LASTEXITCODE) {
-  & gh release create $tag --title "Latest build" --notes "Rolling native port builds made in CI from the USA disc (RMKE01). The archives contain the game's data, prepared for your own use. Linux: unpack the tar.zst (cat parts first), run play.sh. Windows: unzip (7-Zip/WinRAR for the LZMA2 zip; start with the .001 part if split), open play\Play.bat."
+  & gh release create $tag --title "Latest build" --notes "Rolling native port builds made in CI from the USA disc (RMKE01). The archives contain the game's data, prepared for your own use. Windows: one LZMA zip (7-Zip/WinRAR) - unzip, open play\\Play.bat. Play-test screenshots: the playtest release."
 }
 $files = @(Get-ChildItem dist | ForEach-Object { $_.Name })
 # Bare file names from inside dist: absolute Windows paths (D:\...) tripped gh's CLI
@@ -77,3 +77,5 @@ if ($single) {
   }
 }
 Write-Host "Published to the '$tag' release."
+# gh answers a missing asset with exit code 1; the step must not inherit it as its own.
+exit 0
