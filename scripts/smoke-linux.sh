@@ -53,9 +53,13 @@ GAME_PID=$!
   echo "press a" >&9
   sleep 5
   echo "shot $HERE/smoke/shot-14.ppm" >&9
-  # Exhibition player-count screen: pointer onto the 1P tile (top left), click A.
+  # Exhibition player-count screen: pointer onto the 1P tile, click A. The game clamps its
+  # cursor at the screen's inner edge and the dots travel further per unit than the tile,
+  # so come from the middle and stop at -0.32 (cursor lands inside the tile, not at its edge).
   sleep 2
-  echo "pointer -0.59 -0.36" >&9
+  echo "pointer 0.0 -0.36" >&9
+  sleep 2
+  echo "pointer -0.32 -0.36" >&9
   sleep 3
   echo "shot $HERE/smoke/shot-15.ppm" >&9
   sleep 2
