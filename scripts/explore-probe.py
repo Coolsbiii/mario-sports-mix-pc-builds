@@ -402,14 +402,15 @@ def parse_font_sections(data, say, prefix="", hint=0):
             first, last, method = r16(cmap + 8), r16(cmap + 0x0A), r16(cmap + 0x0C)
             size = r32(cmap + 4)
             pairs = []
+            section_end = min(cmap + size, len(data))
             if method == 0:
                 p = cmap + 0x14
-                while p + 4 <= cmap + size:
+                while p + 4 <= section_end and len(pairs) < 65536:
                     code, g = r16(p), r16(p + 2)
                     pairs.append((code, g))
                     p += 4
             elif method == 1:
-                for i in range(last - first + 1):
+                for i in range(min(last - first + 1, 65536)):
                     g = r16(cmap + 0x14 + i * 2)
                     if g != 0xFFFF:
                         pairs.append((first + i, g))
@@ -417,7 +418,7 @@ def parse_font_sections(data, say, prefix="", hint=0):
                 cnt = r16(cmap + 0x14)
                 p = cmap + 0x16
                 for _ in range(min(cnt, 2048)):
-                    if p + 4 > len(data):
+                    if p + 4 > section_end:
                         break
                     pairs.append((r16(p), r16(p + 2)))
                     p += 4
@@ -487,6 +488,7 @@ def main():
         entries.append((p, dec if dec.is_file() else p))
 
     for orig, p in entries:
+        print(f"probe: {p.name}", flush=True)
         data = p.read_bytes()
         stem = re.sub(r"[^A-Za-z0-9_.-]", "_", p.stem.replace("_DECOMP", ""))
         say()

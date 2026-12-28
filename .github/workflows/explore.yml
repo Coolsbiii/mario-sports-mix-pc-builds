@@ -94,8 +94,8 @@ jobs:
       - name: Deep probe and texture dump
         run: |
           set -uo pipefail
-          python3 scripts/explore-probe.py probe-in shots probe6.txt || true
-          tail -c 3000 probe6.txt || true
+          python3 scripts/explore-probe.py probe-in shots probe7.txt || true
+          tail -c 3000 probe7.txt || true
           echo "--- shots:"
           ls shots | wc -l
           ls shots | head -40
@@ -107,7 +107,7 @@ jobs:
           name: disc-listing
           path: |
             listing.txt
-            probe6.txt
+            probe7.txt
             shots/
 
       - name: Publish the listing and textures on the playtest release
@@ -117,7 +117,7 @@ jobs:
           cp listing.txt disc-listing.txt
           gh release view playtest >/dev/null 2>&1 || gh release create playtest --title "Play-test screenshots" --notes "Play-test shots, the disc file listing and the menu texture dump."
           gh release upload playtest disc-listing.txt --clobber
-          [ -f probe6.txt ] && gh release upload playtest probe6.txt --clobber || true
+          [ -f probe7.txt ] && gh release upload playtest probe7.txt --clobber || true
           if ls shots/*.png >/dev/null 2>&1; then
             gh release upload playtest shots/*.png --clobber || true
           fi
