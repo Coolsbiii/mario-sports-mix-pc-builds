@@ -156,19 +156,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          upload() {
+            for i in 1 2 3 4 5; do
+              if gh release upload playtest "$@" --clobber; then return 0; fi
+              sleep 8
+            done
+            echo "upload failed: $*"
+            return 0
+          }
+          gh release view playtest >/dev/null 2>&1 || gh release create playtest --title "Play-test screenshots" --notes "Play-test shots, the disc file listing and the menu texture dump." || true
           cp listing.txt disc-listing.txt
-          gh release view playtest >/dev/null 2>&1 || gh release create playtest --title "Play-test screenshots" --notes "Play-test shots, the disc file listing and the menu texture dump."
-          gh release upload playtest disc-listing.txt --clobber
-          [ -f probe14.txt ] && gh release upload playtest probe14.txt --clobber || true
-          [ -f modcheck.txt ] && gh release upload playtest modcheck.txt --clobber || true
-          if ls shots/*.png >/dev/null 2>&1; then
-            gh release upload playtest shots/*.png --clobber || true
-          fi
-          if ls previews/prev_*.png >/dev/null 2>&1; then
-            gh release upload playtest previews/prev_*.png --clobber || true
-          fi
-          [ -f shots2/dump.txt ] && gh release upload playtest shots2/dump.txt --clobber || true
-          [ -f shots2/fontdiag.txt ] && gh release upload playtest shots2/fontdiag.txt --clobber || true
-          if ls shots2/*.png >/dev/null 2>&1; then
-            gh release upload playtest shots2/*.png --clobber || true
-          fi
+          [ -f modcheck.txt ] && upload modcheck.txt
+          [ -f disc-listing.txt ] && upload disc-listing.txt
+          [ -f probe14.txt ] && upload probe14.txt
+          [ -f shots2/dump.txt ] && upload shots2/dump.txt
+          [ -f shots2/fontdiag.txt ] && upload shots2/fontdiag.txt
+          true
