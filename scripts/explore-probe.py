@@ -14,6 +14,11 @@ import zlib
 from pathlib import Path
 
 BPP = {0: 4, 1: 8, 2: 8, 3: 16, 4: 16, 5: 16, 6: 32, 8: 4, 9: 8, 10: 16, 14: 4}
+BUDGET = {"left": 2_500_000}
+
+
+def spend(px):
+    BUDGET["left"] -= px
 FMT_NAMES = {0: "I4", 1: "I8", 2: "IA4", 3: "IA8", 4: "RGB565", 5: "RGB5A3", 6: "RGBA8",
              8: "CI4", 9: "CI8", 10: "CI14X2", 14: "CMPR"}
 BLOCK = {0: (8, 8), 1: (8, 4), 2: (8, 4), 3: (4, 4), 4: (4, 4), 5: (4, 4), 6: (4, 4),
@@ -376,12 +381,17 @@ def parse_font_sections(data, say, prefix="", hint=0):
             f"img_size {img_size} tex_off 0x{tex_off:x}")
         pages = []
         base = tglp + tex_off
-        if (0 < img_w <= 2048 and 0 < img_h <= 2048 and 0 < img_count <= 64
-                and fmt in (0, 1, 2, 3, 4, 5, 6, 14) and base + img_size <= len(data)):
-            for i in range(img_count):
+        bpp = BPP.get(fmt)
+        one = (img_w * img_h * bpp // 8) if bpp else 0
+        pages_wanted = img_count if img_count <= 6 else 2
+        if (0 < img_w <= 1024 and 0 < img_h <= 1024 and 0 < img_count <= 32
+                and fmt in (0, 1, 2, 3, 4, 5, 6, 14) and base + img_size <= len(data)
+                and one == img_size and img_w * img_h * pages_wanted <= BUDGET["left"]):
+            for i in range(pages_wanted):
                 px = decode_gx(data, base + i * img_size, img_w, img_h, fmt)
                 if px is None:
                     break
+                spend(img_w * img_h)
                 pages.append(px)
         info.update(cell_w=cell_w, cell_h=cell_h, img_w=img_w, img_h=img_h, cols=cols, rows=rows,
                     img_count=img_count, fmt=fmt, pages=pages)
@@ -527,16 +537,16 @@ def main():
                         col, row = c % info["cols"], c // info["cols"]
                         cells.append(crop_cell(pages[pi], info["img_w"], col * info["cell_w"],
                                                row * info["cell_h"], info["cell_w"], info["cell_h"]))
-                    sheet = cells_sheet(cells, scale=3 if info["cell_w"] <= 48 else 2)
+                    sheet = cells_sheet(cells[:48], scale=2)
                     if sheet and png_count < budget:
                         out = shots_dir / f"fnt__{stem}__{fi}.png"
                         write_png(out, *sheet)
                         png_count += 1
-                        say(f"      wrote {out.name} ({len(cells)} glyph cells)")
+                        say(f"      wrote {out.name} ({len(cells[:48])} glyph cells)")
                 # Also write the raw atlas pages for the big menu fonts.
                 if info and info.get("pages") and png_count < budget and (
                         info["img_count"] <= 6 or stem.startswith("font_")):
-                    for pi, page in enumerate(info["pages"][:3]):
+                    for pi, page in enumerate(info["pages"][:2]):
                         out = shots_dir / f"atl__{stem}__{fi}__{pi}.png"
                         write_png(out, info["img_w"], info["img_h"], page)
                         png_count += 1
@@ -560,25 +570,28 @@ def main():
         # ---- PNG output ----
         # TPL textures: decode the icon-ish ones and every TPL in the select/main/rulehelp files.
         want_all = stem.startswith(("rulehelp_", "font_")) or stem in (
-            "lyt_select_selMain", "lyt_select_selCha", "lyt_main_main",
-            "lyt_select_selEnt", "lyt_select_selMult")
+            "lyt_select_selMain", "lyt_select_selCha", "lyt_main_main")
         per_file = 0
         for ti, tpl in enumerate(tpls):
             nm = tpl_names[ti]
             for j, t in enumerate(tpl["texs"]):
-                if png_count >= budget or per_file >= 24:
+                if png_count >= budget or per_file >= 12:
                     break
                 if t["fmt"] not in (0, 1, 2, 3, 4, 5, 6, 14):
                     continue
                 if t["pal"] is not None:
                     continue
-                if not want_all and not ICON_WORDS.search(nm or ""):
+                iconish = bool(ICON_WORDS.search(nm or ""))
+                if not want_all and not iconish:
                     continue
-                if t["w"] * t["h"] > 512 * 512:
+                if t["w"] * t["h"] > (256 if not iconish else 512) ** 2:
+                    continue
+                if t["w"] * t["h"] > BUDGET["left"]:
                     continue
                 rgba = decode_gx(data, t["off"], t["w"], t["h"], t["fmt"])
                 if rgba is None:
                     continue
+                spend(t["w"] * t["h"])
                 clean = re.sub(r"[^A-Za-z0-9_.-]", "_", nm or f"t{ti}")[:40]
                 out = shots_dir / f"tpl__{stem}__{ti}_{j}__{clean}.png"
                 write_png(out, t["w"], t["h"], rgba)
@@ -588,13 +601,16 @@ def main():
         for i, t in enumerate(tex0s):
             if png_count >= budget or not t["ok"]:
                 continue
-            if t["fmt"] not in (0, 1, 2, 3, 4, 5, 6, 14) or t["fmt"] in (8, 9, 10) or t["flag"] & 1:
+            if t["fmt"] not in (0, 1, 2, 3, 4, 5, 6, 14):
                 continue
-            if t["w"] * t["h"] > 1024 * 512:
+            if t["w"] * t["h"] > 1024 * 512 or t["w"] * t["h"] > BUDGET["left"]:
+                continue
+            if not stem.startswith("rulehelp_") and not ICON_WORDS.search(t["name"]):
                 continue
             rgba = decode_gx(data, t["off"] + 0x40, t["w"], t["h"], t["fmt"])
             if rgba is None:
                 continue
+            spend(t["w"] * t["h"])
             out = shots_dir / f"tex__{stem}__{i:02d}__{re.sub(r'[^A-Za-z0-9_.-]', '_', t['name'])[:40]}.png"
             write_png(out, t["w"], t["h"], rgba)
             png_count += 1
