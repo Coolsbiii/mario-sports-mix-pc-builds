@@ -75,7 +75,19 @@ GAME_PID=$!
   echo "press a" >&9
   sleep 5
   echo "shot $HERE/smoke/shot-18.ppm" >&9
-  for n in 19 20 21 22 23 24 25 26; do
+  # Select Character screen: pointer onto Mario (top-left tile), click A.
+  sleep 3
+  echo "shot $HERE/smoke/shot-19.ppm" >&9
+  echo "pointer 0.0 0.10" >&9
+  sleep 2
+  echo "pointer -0.30 0.10" >&9
+  sleep 3
+  echo "shot $HERE/smoke/shot-20.ppm" >&9
+  sleep 2
+  echo "press a" >&9
+  sleep 5
+  echo "shot $HERE/smoke/shot-21.ppm" >&9
+  for n in 22 23 24 25 26 27 28; do
     sleep 4
     echo "press a" >&9
     sleep 3
