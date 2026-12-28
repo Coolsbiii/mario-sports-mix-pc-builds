@@ -55,11 +55,19 @@ jobs:
           head -120 listing.txt
           echo "--- disc listing size:"; wc -c listing.txt
 
+      - name: Probe the menu files
+        run: |
+          set -uo pipefail
+          python3 scripts/explore-probe.py | tee probe.txt
+          tail -c 6000 probe.txt
+
       - name: Upload listing
         uses: actions/upload-artifact@v4
         with:
           name: disc-listing
-          path: listing.txt
+          path: |
+            listing.txt
+            probe.txt
 
       - name: Publish the listing on the playtest release (public, 108 KB)
         env:
@@ -67,5 +75,5 @@ jobs:
         run: |
           cp listing.txt disc-listing.txt
           gh release view playtest >/dev/null 2>&1 || gh release create playtest --title "Play-test screenshots" --notes "Play-test shots and the disc file listing."
-          gh release upload playtest disc-listing.txt --clobber
+          gh release upload playtest disc-listing.txt probe.txt --clobber
 
