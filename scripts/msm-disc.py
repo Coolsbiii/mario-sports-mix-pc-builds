@@ -173,7 +173,8 @@ def rebuild_u8(data, bodies):
     return bytes(out)
 
 
-class N:    """The MSM mod tools' n.exe (LH decompress / compress), run directly on Windows or
+class N:
+    """The MSM mod tools' n.exe (LH decompress / compress), run directly on Windows or
     through Wine elsewhere. A call that hangs is killed after two minutes."""
 
     def __init__(self, ndir, wine=None):

@@ -438,8 +438,11 @@ TEXT_SUB = [
     ("the HOME Button", "H"),
     ("shake the Wii Remote", "press Q"),
     ("shake the \nWii Remote", "press Q"),
+    ("shake the\nWii Remote", "press Q"),
     ("shake the Wii \nRemote", "press Q"),
+    ("shake the Wii\nRemote", "press Q"),
     ("shake the \nWii \nRemote", "press Q"),
+    ("shake the\nWii\nRemote", "press Q"),
 ]
 
 
