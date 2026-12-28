@@ -23,11 +23,16 @@ ICD=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -1 || true)
 
 export WII_RECOMP_MUTE=1
 export WII_RECOMP_SCALE=1
+# Per-second activity (including the pictures that reached the screen: the frame rate) and
+# the runtime's own frame-rate log, so the run leaves a real fps number beside the shots.
+export WII_RECOMP_ACTIVITY=1
+export WII_RECOMP_FPS_LOG=1
 PIPE_PATH="$HERE/smoke/control"
 export WII_RECOMP_CONTROL="$PIPE_PATH"
 
-# The game gets a hard 280 s ceiling (SIGKILL 10 s later if it ignores SIGTERM).
-timeout -k 10 280s bash -c 'cd play && exec ./wii-recomp "games/'"$ID"'.wrd"' > smoke/run.log 2>&1 &
+# The game gets a hard 360 s ceiling (SIGKILL 10 s later if it ignores SIGTERM); the script
+# normally ends it earlier with the console's power button.
+timeout -k 10 360s bash -c 'cd play && exec ./wii-recomp "games/'"$ID"'.wrd"' > smoke/run.log 2>&1 &
 GAME_PID=$!
 
 # Wait for the game to make its control pipe, then play it like a person at the keyboard:
@@ -39,7 +44,7 @@ GAME_PID=$!
   sleep 10
   echo "shot $HERE/smoke/shot-1.ppm" >&9
   for n in 2 3 4 5 6 7 8 9 10 11 12; do
-    sleep 5
+    sleep 3
     echo "press a" >&9
     sleep 3
     echo "shot $HERE/smoke/shot-$n.ppm" >&9
@@ -87,45 +92,49 @@ GAME_PID=$!
   echo "press a" >&9
   sleep 4
   echo "shot $HERE/smoke/shot-21.ppm" >&9
-  # Try the other ways the character screen could want the pick: a held press, a
-  # click nearer the middle of the tile, D-pad focus + A, and the Mii button.
-  echo "hold a" >&9
-  sleep 1
-  echo "release a" >&9
-  sleep 3
-  echo "shot $HERE/smoke/shot-22.ppm" >&9
-  echo "pointer 0.0 0.10" >&9
-  sleep 1
-  echo "pointer -0.34 0.14" >&9
+  # Mario is locked in on Select Character. The game now fills the three CPU slots on its
+  # own, one card at a time, then cuts to the VS screen and loads the match. Keep pressing
+  # A to skip any prompt and take a picture every 4 s through all of it.
+  for n in $(seq 22 40); do
+    sleep 2
+    echo "press a" >&9
+    sleep 2
+    echo "shot $HERE/smoke/shot-$n.ppm" >&9
+  done
+  # In the match: run, shoot, let go — then the activity log has a real frame rate.
   sleep 2
-  echo "shot $HERE/smoke/shot-23.ppm" >&9
-  sleep 1
-  echo "press a" >&9
-  sleep 4
-  echo "shot $HERE/smoke/shot-24.ppm" >&9
-  echo "press right" >&9
-  sleep 1
-  echo "press a" >&9
-  sleep 4
-  echo "shot $HERE/smoke/shot-25.ppm" >&9
-  echo "pointer 0.0 0.40" >&9
-  sleep 1
-  echo "pointer 0.02 0.55" >&9
+  echo "hold right" >&9
+  echo "stick 0.8 0.0" >&9
+  echo "nunchuk stick 0.8 0.0" >&9
   sleep 2
-  echo "shot $HERE/smoke/shot-26.ppm" >&9
+  echo "press a" >&9
+  sleep 1
+  echo "shot $HERE/smoke/shot-41.ppm" >&9
   sleep 1
   echo "press a" >&9
-  sleep 4
-  echo "shot $HERE/smoke/shot-27.ppm" >&9
   sleep 1
-  echo "press b" >&9
-  sleep 3
-  echo "shot $HERE/smoke/shot-28.ppm" >&9
+  echo "shot $HERE/smoke/shot-42.ppm" >&9
+  sleep 2
+  echo "release right" >&9
+  echo "stick 0.0 0.0" >&9
+  echo "nunchuk stick 0.0 0.0" >&9
+  echo "press a" >&9
+  sleep 1
+  echo "shot $HERE/smoke/shot-43.ppm" >&9
+  sleep 5
+  echo "shot $HERE/smoke/shot-44.ppm" >&9
+  sleep 6
+  # Done: the console's power button saves and closes the run cleanly.
+  echo "power" >&9
 ) &
 WRITER_PID=$!
 
+# The script ends its input with the console's power button; once the writer is done,
+# give the game 15 s to close, then stop it so the job never sits out the whole timeout.
+wait "$WRITER_PID" 2>/dev/null || true
+for i in $(seq 1 15); do kill -0 "$GAME_PID" 2>/dev/null || break; sleep 1; done
+kill "$GAME_PID" 2>/dev/null || true
 wait "$GAME_PID" || true
-kill "$WRITER_PID" 2>/dev/null || true
 
 echo "--- run log highlights:"
 grep -E "drive:|title |running from|vi:|panic|fatal|crash|stop:" smoke/run.log | head -20 || true
@@ -134,6 +143,14 @@ tail -n 8 smoke/run.log || true
 for ppm in smoke/shot-*.ppm; do
   [ -f "$ppm" ] && python3 scripts/ppm2png.py "$ppm"
 done
+# Frame rate from the runtime's per-second activity lines: "N to screen" is the pictures
+# that reached the screen that second. The number is for the software Vulkan driver this
+# headless test runs on, not a GPU.
+grep -aE "^second [0-9]+:" smoke/run.log > smoke/activity.txt || true
+awk '/^second [0-9]+:/ { n=-1; for (i=1; i<=NF; i++) if ($i=="to" && $(i+1)=="screen") n=$(i-1); if (n>=0) { s+=n; c++; if (c==1 || n<min) min=n; if (n>max) max=n } } END { if (c) printf "frames shown per second: avg %.1f, min %d, max %d over %d s\n", s/c, min, max, c; else print "no per-second activity lines in the log" }' smoke/activity.txt | tee smoke/fps.txt
+grep -aiE "fps" smoke/run.log | tail -5 >> smoke/fps.txt || true
+echo "--- frame rate:"
+cat smoke/fps.txt
 SHOTS=$(ls smoke/shot-*.png 2>/dev/null | wc -l)
 echo "Screenshots written: $SHOTS"
 [ "$SHOTS" -gt 0 ]

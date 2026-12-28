@@ -359,6 +359,16 @@ TPL_RULES = [
     (r"^me_ope_cross_key_01$", "WASD", None),
     (r"^me_ope_stick$", "WASD", None),
     (r"^me_ope_stick_01$", "WASD", None),
+    (r"^me_ope_plus$", "=", None),
+    (r"^tut_plus_button_03$", "=", None),
+    (r"^me_Z_button_00$", "Z", None),
+    (r"^me_A_button_04$", "LMB", None),
+    # The 44x112 / 52x97 me_A_button_01 drawings are the remote itself; the small ones are icons.
+    (r"^me_A_button_01$", "LMB", (24, 24)),
+    (r"^me_btn_H_0[01]$", "H", (24, 44)),
+    # The d-pad cross in tutorial layouts (20x20 is too small for four letters).
+    (r"^tut_A_button_00$", "WASD", (30, 30)),
+    (r"^tut_A_button_00$", "WASD", (40, 40)),
 ]
 
 

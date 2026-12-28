@@ -11,17 +11,20 @@ scripts and is public so GitHub Actions runs free (the private repo's minutes ar
   then run `play\Play.bat`.
 - **Play-test screenshots**: the [`playtest` release](../../releases/tag/playtest) —
   `shot-N.png` from a headless boot (Xvfb + lavapipe) of the built Linux game, taken through
-  the runtime's control pipe.
+  the runtime's control pipe: boot, Exhibition, Single Player, 2 on 2, Select Character with
+  Mario picked, the CPU picks, the match and a few shots in it. `fps.txt` holds the frame rate
+  the run showed (`WII_RECOMP_ACTIVITY` per-second counts; software Vulkan, not a GPU).
 - **Mouse and keyboard prompts**: the build applies `scripts/apply-mod.py` to the extracted
   disc before translating it, redrawing the game's own Wii button icons (the `B` badge on
-  menu buttons and the icon fonts the HUD and how-to-play texts use) as the PC key that does
-  the job: A is the left mouse button, B the right, and the keyboard for the rest (see
-  `scripts/controllers.ini`). The files are repacked with `n.exe` from MSM-Deluxe-Tools.
+  menu buttons, the tutorial and how-to-play button textures and the icon fonts the HUD and
+  messages use) as the PC key that does the job: A is the left mouse button, B the right,
+  and the keyboard for the rest (see `scripts/controllers.ini`). The files are repacked with
+  `n.exe` from MSM-Deluxe-Tools.
 
 **What runs here**
 
 - `linux`: builds the game from the USA disc (RMKE01, SHA-1 checked) at 3x render scale,
-  boots it headless and screenshots it.
+  boots it headless, plays it into a match with screenshots and prints the frame rate.
 - `windows`: builds the Windows game (MSYS2 CLANG64 + clang + the `-D_FILE_OFFSET_BITS=64`
   patch for the >2 GB `.wrd`), uploads the artifact and publishes the single zip.
 - `wine`: boots the Windows exe under Wine + lavapipe as an extra smoke test.
