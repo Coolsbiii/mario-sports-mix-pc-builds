@@ -23,3 +23,13 @@ scripts and is public so GitHub Actions runs free (the private repo's minutes ar
 
 No game data is committed here; the CI-built releases contain the game's data because the
 build is made from the disc. GPL-3.0; credits in `CREDITS.md`.
+
+**Ollie watch (every 15 minutes)**
+
+`.github/workflows/ollie-watch.yml` runs `scripts/ollie-watch.py` on a 15-minute cron. It never
+touches the build itself: it reads the newest `build.yml` run, re-dispatches it when it died
+before getting a runner, reads the play-test log and screenshots and the `latest` release when a
+run finishes, and keeps the picture in the open issue **Ollie watch** (commenting only when the
+run state changes, so each finish or re-dispatch is one notification). The same text is
+published to the rolling `watch` release as `status.md` and `status.json` for anything that
+cannot read issues.

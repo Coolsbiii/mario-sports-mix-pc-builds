@@ -6,6 +6,7 @@
 /disc/
 /extracted/
 /games/
+/watch-status/
 *.wrd
 control
 
