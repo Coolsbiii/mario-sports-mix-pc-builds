@@ -66,7 +66,16 @@ GAME_PID=$!
   echo "press a" >&9
   sleep 5
   echo "shot $HERE/smoke/shot-16.ppm" >&9
-  for n in 17 18 19 20 21 22 23 24; do
+  # Single Player matchup screen: pointer onto "2 on 2" (top right button), click A.
+  sleep 2
+  echo "pointer 0.34 -0.30" >&9
+  sleep 3
+  echo "shot $HERE/smoke/shot-17.ppm" >&9
+  sleep 2
+  echo "press a" >&9
+  sleep 5
+  echo "shot $HERE/smoke/shot-18.ppm" >&9
+  for n in 19 20 21 22 23 24 25 26; do
     sleep 4
     echo "press a" >&9
     sleep 3
