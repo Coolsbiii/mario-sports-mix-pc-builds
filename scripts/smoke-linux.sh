@@ -30,12 +30,17 @@ export WII_RECOMP_CONTROL="$PIPE_PATH"
 timeout -k 10 150s bash -c 'cd play && exec ./wii-recomp "games/'"$ID"'.wrd"' > smoke/run.log 2>&1 &
 GAME_PID=$!
 
-# Wait for the game to make its control pipe, then ask for five pictures, 18 s apart.
+# Wait for the game to make its control pipe, then play: tap A every few seconds (Wii
+# strap screen -> save-data prompt -> title) and grab a picture after each tap.
 (
   for i in $(seq 1 120); do [ -p "$PIPE_PATH" ] && break; sleep 1; done
   exec 9>"$PIPE_PATH"
-  for n in 1 2 3 4 5; do
-    sleep 18
+  sleep 10
+  echo "shot $HERE/smoke/shot-1.ppm" >&9
+  for n in 2 3 4 5 6 7 8 9 10 11 12; do
+    sleep 6
+    echo "press a" >&9
+    sleep 3
     echo "shot $HERE/smoke/shot-$n.ppm" >&9
   done
 ) &

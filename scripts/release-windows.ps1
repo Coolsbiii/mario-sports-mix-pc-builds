@@ -1,9 +1,10 @@
 # Publishes the built play\ folder to the rolling "latest" GitHub release as ONE zip.
 #
 # GitHub caps a release asset at 2 GiB (2,147,483,648 bytes), and this payload sits just
-# over it with plain deflate. So the zip is made with 7-Zip's LZMA2 (method 14, opened by
-# 7-Zip, WinRAR and PeaZip); if that still lands over 2 GiB the archive falls back to a
-# plain zip split into .001/.002 volumes.
+# over it with plain deflate. So the zip is made with 7-Zip's LZMA (method 14, opened by
+# 7-Zip, WinRAR and PeaZip; note zip has LZMA, not LZMA2 — 7-Zip answers LZMA2 with
+# "Not implemented"); if that still lands over 2 GiB the archive falls back to a plain zip
+# split into .001/.002 volumes.
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $PSScriptRoot
 Set-Location $here
@@ -19,7 +20,7 @@ Remove-Item dist\* -Force -ErrorAction SilentlyContinue
 $single = $false
 $sevenZip = "C:\Program Files\7-Zip\7z.exe"
 if (Test-Path $sevenZip) {
-  & $sevenZip a -tzip -m0=LZMA2 -mx=9 -mmt=on $zip ".\play\*" | Out-Null
+  & $sevenZip a -tzip -m0=LZMA -mx=9 -mmt=on $zip ".\play\*" | Out-Null
   if ($LASTEXITCODE -eq 0 -and (Test-Path $zip) -and ((Get-Item $zip).Length -lt $assetLimit)) {
     $single = $true
   } else {
