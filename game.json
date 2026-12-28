@@ -1,0 +1,18 @@
+{
+  "id": "RMKE01",
+  "title": "Mario Sports Mix",
+  "region": "USA (NTSC-U, 60 Hz)",
+  "revision": 0,
+  "fifo_breakpoints": false,
+  "scale": "3/1",
+  "runtime": {
+    "repository": "https://github.com/SirWinstonChurchillTheFirst/wii-recomp.git",
+    "commit": "3367ea40770084c8e669f111211444a91cdbfe96"
+  },
+  "disc": {
+    "source": "https://archive.org/download/mario-sports-mix-wii/Mario%20Sports%20Mix%20%28USA%29%20%28En%2CFr%2CEs%29.zip",
+    "page": "https://archive.org/details/mario-sports-mix-wii",
+    "size": 2356530927,
+    "sha1": "a950d5e45c178cfa849cef9009d42cf1eee2be88"
+  }
+}

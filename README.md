@@ -1,0 +1,25 @@
+# Mario Sports Mix — native PC builds (public CI twin)
+
+Public build and play-test harness for the Mario Sports Mix native PC port. The source of
+truth is the private repo `Coolsbiii/mario-sports-mix-pc`; this twin carries the same
+scripts and is public so GitHub Actions runs free (the private repo's minutes are blocked).
+
+**Downloads**
+
+- **Windows build**: the [`latest` release](../../releases/tag/latest) —
+  `mario-sports-mix-pc-windows.zip` (single zip, LZMA2 — open with 7-Zip or WinRAR). Extract,
+  then run `play\Play.bat`.
+- **Play-test screenshots**: the [`playtest` release](../../releases/tag/playtest) —
+  `shot-N.png` from a headless boot (Xvfb + lavapipe) of the built Linux game, taken through
+  the runtime's control pipe.
+
+**What runs here**
+
+- `linux`: builds the game from the USA disc (RMKE01, SHA-1 checked) at 3x render scale,
+  boots it headless and screenshots it.
+- `windows`: builds the Windows game (MSYS2 CLANG64 + clang + the `-D_FILE_OFFSET_BITS=64`
+  patch for the >2 GB `.wrd`), uploads the artifact and publishes the single zip.
+- `wine`: boots the Windows exe under Wine + lavapipe as an extra smoke test.
+
+No game data is committed here; the CI-built releases contain the game's data because the
+build is made from the disc. GPL-3.0; credits in `CREDITS.md`.

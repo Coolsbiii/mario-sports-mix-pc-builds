@@ -1,0 +1,229 @@
+# Mario Sports Mix launcher: a small settings window, then the game with those settings.
+# The settings are kept in launcher.ini beside this script; the controller attachments are
+# written into controllers.ini, so nothing is hand-edited. The defaults are what the port
+# does without a launcher: 3x (how the build was made), windowed, sound on, a Nunchuk on
+# every remote.
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+
+$play = $PSScriptRoot
+$configPath = Join-Path $play 'launcher.ini'
+$controllersPath = Join-Path $play 'controllers.ini'
+
+# A scale the runtime accepts, from 1 (the Wii's own) to 4, or a fraction such as 5/2
+# (gx_draw.c's WII_RECOMP_SCALE).
+$pictures = @(
+  @{ Label = 'Wii native (1x)'; Value = '1' },
+  @{ Label = '2x'; Value = '2' },
+  @{ Label = '2.5x'; Value = '5/2' },
+  @{ Label = '3x (as built)'; Value = '3/1' }
+)
+$attachments = @('none', 'nunchuk', 'classic')
+
+$settings = @{
+  picture = '3/1'
+  fullscreen = 'no'
+  sound = 'yes'
+  player1 = 'nunchuk'
+  player2 = 'nunchuk'
+  player3 = 'nunchuk'
+  player4 = 'nunchuk'
+}
+
+function Read-Config {
+  if (-not (Test-Path $configPath)) { return }
+  foreach ($line in [IO.File]::ReadAllLines($configPath)) {
+    $content = ($line -replace '#.*$', '').Trim()
+    if (-not $content) { continue }
+    $parts = $content -split '=', 2
+    if ($parts.Count -ne 2) { continue }
+    $key = $parts[0].Trim().ToLower()
+    $value = $parts[1].Trim().ToLower()
+    switch ($key) {
+      'picture'    { if ($pictures.Value -contains $value) { $settings.picture = $value } }
+      'fullscreen' { if ($value -in 'yes', 'no') { $settings.fullscreen = $value } }
+      'sound'      { if ($value -in 'yes', 'no') { $settings.sound = $value } }
+      'player1'    { if ($attachments -contains $value) { $settings.player1 = $value } }
+      'player2'    { if ($attachments -contains $value) { $settings.player2 = $value } }
+      'player3'    { if ($attachments -contains $value) { $settings.player3 = $value } }
+      'player4'    { if ($attachments -contains $value) { $settings.player4 = $value } }
+    }
+  }
+}
+
+function Save-Config {
+  $lines = @(
+    '# Mario Sports Mix launcher settings. Delete this file to go back to the defaults.',
+    "# picture is a scale from 1 (the Wii's own) to 4: 1, 2, 5/2 or 3/1 (how this build was made).",
+    "picture = $($settings.picture)",
+    "fullscreen = $($settings.fullscreen)",
+    "sound = $($settings.sound)"
+  )
+  for ($p = 1; $p -le 4; $p++) { $lines += "player$p = $($settings["player$p"])" }
+  [IO.File]::WriteAllLines($configPath, $lines)
+}
+
+# Sets one key in a section of the runtime's controllers.ini. The file the game writes has
+# every setting commented out at its default, so a commented line is the one to fill in;
+# everything else (key bindings, the other players) is left exactly as it is. The runtime
+# names the line and stops on a line it can't read, which is why the value is checked here.
+function Set-ControllerSetting([string]$section, [string]$key, [string]$value) {
+  $lines = @()
+  if (Test-Path $controllersPath) { $lines = [IO.File]::ReadAllLines($controllersPath) }
+  $out = New-Object System.Collections.Generic.List[string]
+  $inside = $false
+  $done = $false
+  foreach ($line in $lines) {
+    $content = $line.Trim()
+    if ($content.StartsWith('[')) {
+      if ($inside -and -not $done) { $out.Add("$key = $value"); $done = $true }
+      $inside = ($content -eq "[$section]")
+      $out.Add($line)
+      continue
+    }
+    if ($inside -and -not $done -and $content -match "^#?\s*$key\s*=") {
+      $out.Add("$key = $value")
+      $done = $true
+      continue
+    }
+    $out.Add($line)
+  }
+  if ($inside -and -not $done) { $out.Add("$key = $value"); $done = $true }
+  if (-not $done) { $out.Add("[$section]"); $out.Add("$key = $value") }
+  [IO.File]::WriteAllLines($controllersPath, $out)
+}
+
+function Apply-Controllers {
+  for ($p = 1; $p -le 4; $p++) { Set-ControllerSetting "player$p" 'attachment' $settings["player$p"] }
+}
+
+function Start-Game {
+  $exe = Join-Path $play 'wii-recomp.exe'
+  if (-not (Test-Path $exe)) { throw "wii-recomp.exe isn't here. Run scripts\setup-windows.ps1 -Fetch first." }
+  $game = Get-ChildItem (Join-Path $play 'games') -Filter '*.wrd' -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $game) { throw 'No game image in games\. Run scripts\setup-windows.ps1 -Fetch first.' }
+
+  # The runtime's switches: WII_RECOMP_SCALE picks the picture's size, WII_RECOMP_FULLSCREEN
+  # any value but 0 starts full screen, and WII_RECOMP_MUTE is read as "set at all" -- so
+  # it is removed from the environment when the sound should play.
+  $env:WII_RECOMP_SCALE = $settings.picture
+  if ($settings.fullscreen -eq 'yes') { $env:WII_RECOMP_FULLSCREEN = '1' }
+  else { Remove-Item Env:\WII_RECOMP_FULLSCREEN -ErrorAction SilentlyContinue }
+  if ($settings.sound -eq 'no') { $env:WII_RECOMP_MUTE = '1' }
+  else { Remove-Item Env:\WII_RECOMP_MUTE -ErrorAction SilentlyContinue }
+
+  Start-Process -FilePath $exe -ArgumentList "games\$($game.Name)" -WorkingDirectory $play
+}
+
+Read-Config
+
+$form = New-Object System.Windows.Forms.Form
+$form.Text = 'Mario Sports Mix'
+$form.StartPosition = 'CenterScreen'
+$form.AutoSize = $true
+$form.AutoSizeMode = 'GrowAndShrink'
+$form.FormBorderStyle = 'FixedDialog'
+$form.MaximizeBox = $false
+$form.Padding = New-Object System.Windows.Forms.Padding -ArgumentList 12
+$form.Font = New-Object System.Drawing.Font -ArgumentList 'Segoe UI', 10
+
+$grid = New-Object System.Windows.Forms.TableLayoutPanel
+$grid.ColumnCount = 2
+$grid.AutoSize = $true
+$grid.AutoSizeMode = 'GrowAndShrink'
+$form.Controls.Add($grid)
+
+$script:row = 0
+function Add-Row([string]$text, $control) {
+  $label = New-Object System.Windows.Forms.Label
+  $label.Text = $text
+  $label.AutoSize = $true
+  $label.Margin = New-Object System.Windows.Forms.Padding -ArgumentList 0, 4, 16, 4
+  $control.Margin = New-Object System.Windows.Forms.Padding -ArgumentList 0, 4, 0, 4
+  $script:grid.Controls.Add($label, 0, $script:row)
+  $script:grid.Controls.Add($control, 1, $script:row)
+  $script:row += 1
+}
+
+function New-Choice([string]$selected, [string[]]$options) {
+  $box = New-Object System.Windows.Forms.ComboBox
+  $box.DropDownStyle = 'DropDownList'
+  $box.Width = 220
+  $box.SelectedIndex = 0
+  for ($i = 0; $i -lt $options.Count; $i++) {
+    [void]$box.Items.Add($options[$i])
+    if ($options[$i] -eq $selected) { $box.SelectedIndex = $i }
+  }
+  return $box
+}
+
+$pictureBox = New-Object System.Windows.Forms.ComboBox
+$pictureBox.DropDownStyle = 'DropDownList'
+$pictureBox.Width = 220
+foreach ($option in $pictures) { [void]$pictureBox.Items.Add($option.Label) }
+$pictureBox.SelectedIndex = 0
+for ($i = 0; $i -lt $pictures.Count; $i++) {
+  if ($pictures[$i].Value -eq $settings.picture) { $pictureBox.SelectedIndex = $i }
+}
+
+$fullscreenBox = New-Object System.Windows.Forms.CheckBox
+$fullscreenBox.Text = 'Start full screen (F11 or Alt+Enter switches it in the game)'
+$fullscreenBox.AutoSize = $true
+$fullscreenBox.Checked = ($settings.fullscreen -eq 'yes')
+
+$soundBox = New-Object System.Windows.Forms.CheckBox
+$soundBox.Text = 'Sound (clear it to mute)'
+$soundBox.AutoSize = $true
+$soundBox.Checked = ($settings.sound -eq 'yes')
+
+Add-Row 'Picture size' $pictureBox
+Add-Row '' $fullscreenBox
+Add-Row '' $soundBox
+for ($p = 1; $p -le 4; $p++) {
+  Add-Row "Player $p's remote" (New-Choice $settings["player$p"] $attachments)
+}
+
+$buttons = New-Object System.Windows.Forms.FlowLayoutPanel
+$buttons.AutoSize = $true
+$buttons.FlowDirection = 'RightToLeft'
+$buttons.Margin = New-Object System.Windows.Forms.Padding -ArgumentList 0, 12, 0, 0
+
+$playButton = New-Object System.Windows.Forms.Button
+$playButton.Text = 'Play'
+$playButton.AutoSize = $true
+$playButton.MinimumSize = New-Object System.Drawing.Size -ArgumentList 90, 0
+$playButton.Add_Click({
+  try {
+    $settings.picture = $pictures[$pictureBox.SelectedIndex].Value
+    $settings.fullscreen = if ($fullscreenBox.Checked) { 'yes' } else { 'no' }
+    $settings.sound = if ($soundBox.Checked) { 'yes' } else { 'no' }
+    # The combos were added in player order, one row each after the first three rows.
+    for ($p = 1; $p -le 4; $p++) {
+      $box = $grid.GetControlFromPosition(1, $p + 2)
+      $settings["player$p"] = $box.SelectedItem
+    }
+    Save-Config
+    Apply-Controllers
+    Start-Game
+    $form.Close()
+  } catch {
+    [System.Windows.Forms.MessageBox]::Show($form, $_.Exception.Message, 'Mario Sports Mix') | Out-Null
+  }
+})
+
+$closeButton = New-Object System.Windows.Forms.Button
+$closeButton.Text = 'Close'
+$closeButton.AutoSize = $true
+$closeButton.MinimumSize = New-Object System.Drawing.Size -ArgumentList 90, 0
+$closeButton.Add_Click({ $form.Close() })
+
+$buttons.Controls.Add($playButton)
+$buttons.Controls.Add($closeButton)
+$grid.Controls.Add($buttons, 0, $script:row)
+$grid.SetColumnSpan($buttons, 2)
+$form.AcceptButton = $playButton
+$form.CancelButton = $closeButton
+
+$form.Add_Shown({ $playButton.Focus() })
+$form.ShowDialog() | Out-Null
