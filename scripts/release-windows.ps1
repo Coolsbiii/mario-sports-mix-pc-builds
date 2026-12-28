@@ -61,9 +61,14 @@ Write-Host ("Single zip: {0}" -f $single)
 if ($LASTEXITCODE) {
   & gh release create $tag --title "Latest build" --notes "Rolling native port builds made in CI from the USA disc (RMKE01). The archives contain the game's data, prepared for your own use. Linux: unpack the tar.zst (cat parts first), run play.sh. Windows: unzip (7-Zip/WinRAR for the LZMA2 zip; start with the .001 part if split), open play\Play.bat."
 }
-$files = (Get-ChildItem dist\*).FullName
+$files = @(Get-ChildItem dist | ForEach-Object { $_.Name })
+# Bare file names from inside dist: absolute Windows paths (D:\...) tripped gh's CLI
+# argument handling ("no matches found for `D`") when the list held a single file.
+Push-Location dist
 & gh release upload $tag @files --clobber
-if ($LASTEXITCODE) { throw "gh release upload failed" }
+$uploadCode = $LASTEXITCODE
+Pop-Location
+if ($uploadCode) { throw "gh release upload failed" }
 
 # A single zip replaces the old split volumes; clear them so the release has one download.
 if ($single) {
