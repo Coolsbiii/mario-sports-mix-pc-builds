@@ -110,7 +110,7 @@ def keycap(w, h, label, scale=None, dark=False, mono=False):
         scale = max(1, min(4, max_scale))
     tw, th = text_size(label, scale)
     if mono:
-        body, edge, shade, ink, hi = (255, 255, 255), (40, 40, 40), (170, 170, 170), (0, 0, 0), (255, 255, 255)
+        body, edge, shade, ink, hi = (255, 255, 255), (110, 110, 110), (190, 190, 190), (0, 0, 0), (255, 255, 255)
     elif dark:
         body, edge, shade, ink, hi = (58, 62, 72), (18, 20, 26), (34, 37, 45), (245, 247, 252), (84, 89, 102)
     else:

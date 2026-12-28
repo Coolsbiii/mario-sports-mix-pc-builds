@@ -412,14 +412,6 @@ def write_png(path, w, h, rgba):
 
 # Strings that name a Wii button outright.
 TEXT_EXACT = {
-    "A Button": "LMB",
-    "B Button": "RMB",
-    "C Button": "C",
-    "Z Button": "Z",
-    "1 Button": "1",
-    "2 Button": "2",
-    "- Button": "-",
-    "+ Button": "=",
     "HOME": "H",
     "HOME Button": "H",
 }
@@ -427,15 +419,15 @@ TEXT_EXACT = {
 # Substrings in longer sentences; every replacement is shorter than what it replaces, so
 # the string still fits its slot and the MSBT offsets table never has to change.
 TEXT_SUB = [
-    ("the A Button", "LMB"),
-    ("the B Button", "RMB"),
-    ("the C Button", "C"),
-    ("the Z Button", "Z"),
-    ("the 1 Button", "1"),
-    ("the 2 Button", "2"),
-    ("the - Button", "-"),
-    ("the + Button", "="),
-    ("the HOME Button", "H"),
+    ("A Button", "LMB"),
+    ("B Button", "RMB"),
+    ("C Button", "C"),
+    ("Z Button", "Z"),
+    ("1 Button", "1"),
+    ("2 Button", "2"),
+    ("- Button", "-"),
+    ("+ Button", "="),
+    ("HOME Button", "H"),
     ("shake the Wii Remote", "press Q"),
     ("shake the \nWii Remote", "press Q"),
     ("shake the\nWii Remote", "press Q"),
@@ -507,10 +499,15 @@ def parse_txt2(entry, e0, e1):
 def patch_msbt_file(data, notes, verbose=False):
     entries = disc.u8_entries(bytes(data))
     if entries is None:
+        notes.append("msbt: not a U8 archive")
         return False
     replaced = 0
     scanned = 0
+    parsed_files = 0
+    total_strings = 0
+    failed = 0
     pua = {}
+    samples = []
     for e in entries:
         if e["type"] != 0 or e["size"] < 0x20:
             continue
@@ -520,23 +517,38 @@ def patch_msbt_file(data, notes, verbose=False):
         scanned += 1
         parsed = parse_txt2(data, e0, e1)
         if parsed is None:
+            failed += 1
+            if failed <= 2:
+                t = data.find(b"TXT2", e0, e1)
+                if t >= 0 and t + 0x20 < e1:
+                    notes.append(f"msbt:failed {e['name']} size={e['size']} t={t - e0} "
+                                 f"tsize={u32b(data, t + 4):#x} count={u32b(data, t + 0x10)} "
+                                 f"off0={u32b(data, t + 0x14):#x}")
+                else:
+                    notes.append(f"msbt:failed {e['name']} size={e['size']} no TXT2")
             continue
+        parsed_files += 1
         for s, slot_end, text in parsed:
+            total_strings += 1
             for ch in text:
                 if 0xE000 <= ord(ch) <= 0xE0FF:
                     pua[ord(ch)] = pua.get(ord(ch), 0) + 1
+            if len(samples) < 6 and ("Button" in text or "Wii" in text):
+                samples.append(repr(text[:40]))
             new = apply_text_rules(text)
             if new == text:
                 continue
             blob = new.encode("utf-16-be") + b"\0\0"
             if len(blob) > slot_end - s:
-                if verbose:
-                    notes.append(f"msbt:skip '{text[:24]}'")
+                if verbose and len(samples) < 12:
+                    samples.append("SKIP:" + repr(text[:30]))
                 continue
             data[s:s + len(blob)] = blob
             replaced += 1
-    if replaced:
-        notes.append(f"msbt:{replaced} strings ({len(entries)} files, scanned {scanned})")
+    notes.append(f"msbt:{replaced} replaced, {total_strings} strings in {parsed_files}/"
+                 f"{scanned} files parsed ({failed} failed)")
+    if samples:
+        notes.append("msbt:samples " + " | ".join(samples))
     if pua:
         notes.append("pua-used:" + ",".join(f"{c:04x}x{n}" for c, n in sorted(pua.items())))
     return replaced > 0
@@ -739,7 +751,7 @@ def patch_brfna(body, notes, preview_dir=None, verbose=False, tag=""):
             cw = cwdh + delta
             if new_body[cw:cw + 4] == b"CWDH":
                 nxt = u32b(new_body, cw + 0x0C)
-                if nxt:
+                if 0 < nxt < len(new_body):
                     put32b(new_body, cw + 0x0C, nxt + delta)
         if plens != new_plens:
             seq = b"".join(v.to_bytes(4, "big") for v in plens)
@@ -865,7 +877,7 @@ def main():
             more = f" (+{len(notes) - 6})" if len(notes) > 6 else ""
             print(f"{path.relative_to(disc_dir)}: {summary}{more}", flush=True)
         for line in notes:
-            if line.startswith(("pua-used:", "msbt:skip", "font: GLGR", "font: sheet",
+            if line.startswith(("pua-used:", "msbt:", "font: GLGR", "font: sheet",
                                 "font: fmt", "font: page", "error")):
                 print(f"  {path.name}: {line}", flush=True)
     if changed:
