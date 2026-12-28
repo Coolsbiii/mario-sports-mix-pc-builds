@@ -1,0 +1,62 @@
+name: Explore disc files
+
+# Read-only look at the sourced disc: unpacks the archive, extracts the disc with the
+# runtime's own extractor (nodtool), writes the file listing and the interesting slices
+# to the log. No compilation. Run by hand or when this file changes.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/explore.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  explore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache the game disc
+        uses: actions/cache@v4
+        with:
+          path: disc/RMKE01.archive
+          key: msm-disc-rmke01
+          restore-keys: msm-disc-
+
+      - name: Unpack the archive and extract the disc
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq unzip python3 git
+          mkdir -p disc/raw
+          unzip -q -o disc/RMKE01.archive -d disc/raw
+          ls -la disc/raw | head
+          git clone --quiet --depth 1 https://github.com/Zontex/wii-recomp.git runtime
+          IMG=$(find disc/raw -type f \( -iname '*.iso' -o -iname '*.rvz' -o -iname '*.wbfs' \) | head -1)
+          echo "image: $IMG"
+          python3 runtime/recomp/tools/extract_disc.py "$IMG" --into extracted
+
+      - name: List the disc's files
+        run: |
+          set -uo pipefail
+          find extracted -type f | sort > listing.txt
+          echo "--- total files: $(wc -l < listing.txt)"
+          echo "--- extensions:"
+          grep -oE '\.[A-Za-z0-9]+$' listing.txt | tr 'A-Z' 'a-z' | sort | uniq -c | sort -rn | head -40
+          echo "--- top folders (3 deep):"
+          cut -d/ -f1-4 listing.txt | sort | uniq -c | sort -rn | head -60
+          echo "--- UI / menu / button / icon / key names:"
+          grep -iE 'menu|/ui|btn|button|key|prompt|icon|hint' listing.txt | head -150
+          echo "--- first 120 files:"
+          head -120 listing.txt
+          echo "--- disc listing size:"; wc -c listing.txt
+
+      - name: Upload listing
+        uses: actions/upload-artifact@v4
+        with:
+          name: disc-listing
+          path: listing.txt
