@@ -15,7 +15,7 @@ import zlib
 from pathlib import Path
 
 BPP = {0: 4, 1: 8, 2: 8, 3: 16, 4: 16, 5: 16, 6: 32, 8: 4, 9: 8, 10: 16, 14: 4}
-BUDGET = {"left": 2_500_000}
+BUDGET = {"left": 900_000}
 
 
 def spend(px):
