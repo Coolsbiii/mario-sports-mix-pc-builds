@@ -473,9 +473,12 @@ def main():
     src_dir, shots_dir, report_path = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
     shots_dir.mkdir(parents=True, exist_ok=True)
     lines = []
+    report = report_path.open("w", encoding="utf-8")
 
     def say(s=""):
         lines.append(s)
+        report.write(s + "\n")
+        report.flush()
 
     all_strings = []
     png_count = 0
@@ -626,8 +629,8 @@ def main():
     say(f"== message strings: {len(all_strings)}")
     for s in all_strings[:3000]:
         say(s)
-    report_path.write_text("\n".join(lines) + "\n")
-    print(f"probe done: {len(lines)} report lines, {png_count} PNGs")
+    report.close()
+    print(f"probe done: {len(lines)} report lines, {png_count} PNGs", flush=True)
 
 
 if __name__ == "__main__":
