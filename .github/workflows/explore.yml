@@ -55,11 +55,51 @@ jobs:
           head -120 listing.txt
           echo "--- disc listing size:"; wc -c listing.txt
 
+      - name: "Decompress probe: n.exe under Wine from the MSM mod tool pack"
+        run: |
+          set -uo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq wine64 unzip || sudo apt-get install -y -qq wine unzip || true
+          curl -fsSL -o tools-common.zip https://raw.githubusercontent.com/yoshakami/MSM-Deluxe-Tools/main/installer/Common.zip || true
+          ls -la tools-common.zip || true
+          mkdir -p tools && unzip -q -o tools-common.zip -d tools || true
+          find tools -maxdepth 3 | head -80
+          echo "--- n tools:"
+          find tools -iname 'n.exe' -o -iname 'n' -type f | head
+          mkdir -p probe-in
+          cp extracted/files/menu/font/sEn.bin extracted/files/menu/mesg/UsEn.bin probe-in/ 2>/dev/null || true
+          cp extracted/files/lyt/lc10_UsEn/select/selMain.bin probe-in/ 2>/dev/null || true
+          ls -la probe-in
+          N=$(find tools -iname 'n.exe' | head -1)
+          if [ -n "$N" ]; then
+            cd probe-in
+            for f in *; do timeout 40 wine "$OLDPWD/$N" "$f" -x >/dev/null 2>&1 || timeout 40 wine "$OLDPWD/$N" -x "$f" >/dev/null 2>&1 || true; done
+            cd ..
+          fi
+          echo "--- after n -x:"
+          ls -la probe-in
+
       - name: Probe the menu files
         run: |
           set -uo pipefail
           python3 scripts/explore-probe.py | tee probe.txt
           tail -c 6000 probe.txt
+
+      - name: Probe the decompressed files
+        run: |
+          python3 - <<'EOF' | tee -a probe.txt
+          from pathlib import Path
+          import re
+          d = Path("probe-in")
+          for p in sorted(d.iterdir()):
+              b = p.read_bytes()
+              print(f"== {p.name}: {len(b)} B magic {b[:8]!r} TEX0 x{len(re.findall(b'TEX0', b))}")
+              utf16 = re.findall(rb"(?:[\x20-\x7e]\x00){3,}", b)
+              print("   utf16 strings:", len(utf16), [s.decode('utf-16le') for s in utf16[:30]])
+              asc = re.findall(rb"[\x20-\x7e]{5,}", b)
+              print("   ascii:", len(asc), [s.decode()[:40] for s in asc[:20]])
+          EOF
+          tail -c 4000 probe.txt
 
       - name: Upload listing
         uses: actions/upload-artifact@v4
