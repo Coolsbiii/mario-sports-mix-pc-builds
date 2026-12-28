@@ -117,7 +117,7 @@ def verify_disc_layout(disc):
                (word(boot, 0x424) << WII_SHIFT, sysdir / "fst.bin")]
     for f in parse_fst(fst):
         entries.append((f["offset"], disc.joinpath("files", *f["path"])))
-    entries.sort()
+    entries.sort(key=lambda e: e[0])
     last_end, last_name = 0, None
     for offset, path in entries:
         if offset < last_end:
@@ -126,8 +126,54 @@ def verify_disc_layout(disc):
         last_name = path.name
 
 
-class N:
-    """The MSM mod tools' n.exe (LH decompress / compress), run directly on Windows or
+# ------------------------------------------------------------------ U8 archives
+
+def u8_entries(data):
+    """The file entries of a U8 (0x55AA382D) archive, or None when it isn't one."""
+    if data[:4] != b"\x55\xaa\x38\x2d":
+        return None
+    root = word(data, 4)
+    n = word(data, root + 8)
+    if not (1 <= n <= 4096) or root + n * 12 > len(data):
+        return None
+    strtab = root + n * 12
+    out = []
+    for i in range(n):
+        p = root + i * 12
+        typ = data[p]
+        no = int.from_bytes(data[p + 1:p + 4], "big")
+        z = data.find(b"\0", strtab + no)
+        if z < 0 or (typ == 0 and word(data, p + 4) + word(data, p + 8) > len(data)):
+            return None
+        out.append(dict(index=i, type=typ, name=data[strtab + no:z].decode("latin-1"),
+                        off=word(data, p + 4), size=word(data, p + 8)))
+    return out
+
+
+def rebuild_u8(data, bodies):
+    """Rebuilds a U8 archive with the given files replaced ({entry index: bytes}), the rest
+    kept as they are. Files are laid out again from the same header, 0x40-aligned."""
+    entries = u8_entries(data)
+    if entries is None:
+        raise SystemExit("not a U8 archive")
+    root = word(data, 4)
+    files = [e for e in entries if e["type"] == 0]
+    head_end = min((e["off"] for e in files), default=word(data, 0xC))
+    out = bytearray(data[:head_end])
+    for e in files:
+        body = bodies.get(e["index"])
+        if body is None:
+            body = data[e["off"]:e["off"] + e["size"]]
+        out += b"\0" * ((-len(out)) % 0x40)
+        p = root + e["index"] * 12
+        put_word(out, p + 4, len(out))
+        put_word(out, p + 8, len(body))
+        out += body
+    put_word(out, 0xC, head_end)
+    return bytes(out)
+
+
+class N:    """The MSM mod tools' n.exe (LH decompress / compress), run directly on Windows or
     through Wine elsewhere. A call that hangs is killed after two minutes."""
 
     def __init__(self, ndir, wine=None):

@@ -17,7 +17,7 @@ BPP = {0: 4, 1: 8, 2: 8, 3: 16, 4: 16, 5: 16, 6: 32, 8: 4, 9: 8, 10: 16, 14: 4}
 
 # Which textures to look at: file stem -> regex on the TPL name
 TARGETS = {
-    "lyt_select_selMain": r"^(me_btn_(minus|back|plus|top|F_|Mii)|me_back_ico|me_add_|me_base_A|"
+    "lyt_select_selMain": r"^(me_btn_(minus|back|plus|top|F_|Mii|B_|C_)|me_back_ico|me_add_|me_base_A|"
                           r"me_icon_|me_ope_|me_cursor_A|me_A_button|me_Z_button|me_cha_mii|me_recom_)",
     "lyt_select_selCha": r"^(me_A_button|me_btn_|me_back_ico|me_add_|me_base_|me_icon_|me_cursor)",
     "lyt_select_selMii": r"^(me_btn_|me_add_|me_base_|me_A_button|me_btn_H|me_btn_minus|me_btn_plus)",

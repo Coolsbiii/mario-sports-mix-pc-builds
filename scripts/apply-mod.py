@@ -353,6 +353,12 @@ TPL_RULES = [
     (r"^tut_cross_key_00$", "RMB", None),
     (r"^tut_cross_key_01$", "WASD", None),
     (r"^tut_C_button_01$", "WASD", None),
+    (r"^me_ope_btn_A_00$", "LMB", (44, 44)),
+    (r"^me_ope_btn_two_00$", "2", None),
+    (r"^me_ope_cross_key_00$", "WASD", None),
+    (r"^me_ope_cross_key_01$", "WASD", None),
+    (r"^me_ope_stick$", "WASD", None),
+    (r"^me_ope_stick_01$", "WASD", None),
 ]
 
 
@@ -366,8 +372,9 @@ def patch_tpls(stem, data, preview_dir=None, verbose=False):
     names = tpl_names(data, tpls)
     for ti, tpl in enumerate(tpls):
         nm = names[ti] or ""
+        base = nm[:-4] if nm.lower().endswith(".tpl") else nm
         for pat, label, size in TPL_RULES:
-            if not re.search(pat, nm, re.I):
+            if not re.search(pat, base, re.I):
                 continue
             for j, t in enumerate(tpl["texs"]):
                 if size and (t["w"], t["h"]) != size:
@@ -548,6 +555,7 @@ ICON_CODES = {
     0xE049: "stick",
     0xE04A: "c",
     0xE04B: "z",
+    0xE06C: "shake",
 }
 
 
@@ -585,7 +593,7 @@ def parse_cmap_chain(body, cmap_off):
     return glyph
 
 
-def patch_brfna(body, notes, preview_dir=None, verbose=False):
+def patch_brfna(body, notes, preview_dir=None, verbose=False, tag=""):
     """Patches the PUA icon glyphs of one BRFNA font. Returns the new bytes."""
     if body[:4] != b"RFNA":
         return body
@@ -683,7 +691,7 @@ def patch_brfna(body, notes, preview_dir=None, verbose=False):
                             si = (sy * img_w + sx) * 4
                             di = (yy * cell_w + xx) * 4
                             rgba_cell[di:di + 4] = rgba[si:si + 4]
-                    write_png(preview_dir / f"prev_font_{code:04x}_{label}.png",
+                    write_png(preview_dir / f"prev_font_{tag}_{code:04x}_{label}.png",
                               cell_w, cell_h, rgba_cell)
         if not rgba_pages:
             continue
@@ -742,7 +750,7 @@ def patch_brfna(body, notes, preview_dir=None, verbose=False):
     return body
 
 
-def patch_font_file(data, notes, preview_dir=None, verbose=False):
+def patch_font_file(data, notes, preview_dir=None, verbose=False, stem=""):
     entries = disc.u8_entries(bytes(data))
     if entries is None:
         return False
@@ -753,7 +761,8 @@ def patch_font_file(data, notes, preview_dir=None, verbose=False):
         raw = bytes(data[e["off"]:e["off"] + e["size"]])
         if raw[:4] != b"RFNA":
             continue
-        new = patch_brfna(raw, notes, preview_dir, verbose)
+        tag = re.sub(r"[^A-Za-z0-9]+", "", f"{stem}{e['index']}")[:16]
+        new = patch_brfna(raw, notes, preview_dir, verbose, tag=tag)
         if new != raw:
             bodies[e["index"]] = new
     if not bodies:
@@ -764,6 +773,48 @@ def patch_font_file(data, notes, preview_dir=None, verbose=False):
 
 # --------------------------------------------------------------- main
 
+def process_target(task):
+    path, kind, disc_dir, n, preview_dir, verbose = task
+    raw = path.read_bytes()
+    compressed = raw[:1] == b"@"
+    dec = None
+    notes = []
+    stem = path.stem.replace("_DECOMP", "")
+    try:
+        if compressed:
+            dec = disc.decompress(n, path)
+            data = bytearray(dec.read_bytes())
+        else:
+            data = bytearray(raw)
+        if kind == "tpl":
+            notes = patch_tpls(stem, data, preview_dir, verbose)
+            patched = bool(notes)
+        elif kind == "font":
+            patched = patch_font_file(data, notes, preview_dir, verbose, stem=stem)
+        else:
+            patched = patch_msbt_file(data, notes, verbose)
+    except (Exception, SystemExit) as exc:  # noqa: BLE001
+        patched = False
+        notes.append(f"error: {exc}")
+        if verbose:
+            import traceback
+            traceback.print_exc()
+    if patched:
+        try:
+            if compressed:
+                dec.write_bytes(bytes(data))
+                disc.compress(n, dec, path)
+                dec.unlink()
+            else:
+                path.write_bytes(bytes(data))
+        except (Exception, SystemExit) as exc:  # noqa: BLE001
+            patched = False
+            notes.append(f"error writing back: {exc}")
+    elif dec is not None and dec.exists():
+        dec.unlink()
+    return path, patched, notes
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("disc", type=Path, help="extracted disc folder (sys/, files/)")
@@ -771,6 +822,7 @@ def main():
     parser.add_argument("--wine", help="wine to run n.exe with (Linux); omit on Windows")
     parser.add_argument("--preview", type=Path, help="write PNG previews of the patches here")
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--jobs", type=int, default=0, help="parallel file workers")
     args = parser.parse_args()
     disc_dir = args.disc
     if not (disc_dir / "sys" / "fst.bin").is_file():
@@ -791,47 +843,27 @@ def main():
     if mesg.is_file():
         targets.append((mesg, "msbt"))
 
+    import os
+    from concurrent.futures import ThreadPoolExecutor
+    jobs = args.jobs or min(4, max(1, os.cpu_count() or 2))
+    tasks = [(path, kind, disc_dir, n, args.preview, args.verbose) for path, kind in targets]
+    results = []
+    if jobs > 1 and len(tasks) > 1:
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            results = list(pool.map(process_target, tasks))
+    else:
+        results = [process_target(t) for t in tasks]
+
     changed = 0
-    for path, kind in targets:
-        raw = path.read_bytes()
-        compressed = raw[:1] == b"@"
-        dec = None
-        if compressed:
-            dec = disc.decompress(n, path)
-            data = bytearray(dec.read_bytes())
-        else:
-            data = bytearray(raw)
-        notes = []
-        stem = path.stem.replace("_DECOMP", "")
-        try:
-            if kind == "tpl":
-                notes = patch_tpls(stem, data, args.preview, args.verbose)
-                patched = bool(notes)
-            elif kind == "font":
-                patched = patch_font_file(data, notes, args.preview, args.verbose)
-            else:
-                patched = patch_msbt_file(data, notes, args.verbose)
-        except Exception as exc:  # noqa: BLE001
-            patched = False
-            notes.append(f"error: {exc!r}")
-            if args.verbose:
-                import traceback
-                traceback.print_exc()
+    for path, patched, notes in results:
         if patched:
-            if compressed:
-                dec.write_bytes(bytes(data))
-                disc.compress(n, dec, path)
-                dec.unlink()
-            else:
-                path.write_bytes(bytes(data))
             changed += 1
             summary = ", ".join(notes[:6])
             more = f" (+{len(notes) - 6})" if len(notes) > 6 else ""
             print(f"{path.relative_to(disc_dir)}: {summary}{more}", flush=True)
-        elif compressed:
-            dec.unlink()
         for line in notes:
-            if line.startswith(("pua-used:", "msbt:skip", "font: GLGR")):
+            if line.startswith(("pua-used:", "msbt:skip", "font: GLGR", "font: sheet",
+                                "font: fmt", "font: page", "error")):
                 print(f"  {path.name}: {line}", flush=True)
     if changed:
         moved = disc.rebuild_disc_layout(disc_dir)
