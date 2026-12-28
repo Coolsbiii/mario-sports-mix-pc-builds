@@ -52,7 +52,7 @@ jobs:
       - name: Decompress the menu files with n.exe
         run: |
           set -uo pipefail
-          timeout 420 bash -c 'sudo apt-get update -qq && (sudo apt-get install -y -qq wine64 unzip || sudo apt-get install -y -qq wine unzip)' || echo "wine install failed or timed out"
+          timeout -k 10 420 bash -c 'sudo apt-get update -qq && (sudo apt-get install -y -qq wine64 unzip || sudo apt-get install -y -qq wine unzip)' || echo "wine install failed or timed out"
           command -v wine || true
           curl -fsSL --max-time 120 -o tools-common.zip https://raw.githubusercontent.com/yoshakami/MSM-Deluxe-Tools/main/installer/Common.zip || true
           mkdir -p tools && unzip -q -o tools-common.zip -d tools || true
@@ -80,10 +80,11 @@ jobs:
           EOF
           cd probe-in
           n=0
+          export WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=" WINEPREFIX="$PWD/../.wine"
           for f in *.bin; do
             first=$(head -c 1 "$f")
-            if [ "$first" = "@" ] && [ -n "$N" ]; then
-              timeout 30 wine "$OLDPWD/$N" "$f" -x >/dev/null 2>&1 && n=$((n+1)) || true
+            if [ "$first" = "@" ] && [ -n "$N" ] && command -v wine >/dev/null 2>&1; then
+              timeout -k 5 30 wine "$OLDPWD/$N" "$f" -x >/dev/null 2>&1 && n=$((n+1)) || true
             fi
           done
           cd ..
@@ -94,8 +95,8 @@ jobs:
       - name: Deep probe and texture dump
         run: |
           set -uo pipefail
-          python3 scripts/explore-probe.py probe-in shots probe8.txt || true
-          tail -c 3000 probe8.txt || true
+          python3 scripts/explore-probe.py probe-in shots probe9.txt || true
+          tail -c 3000 probe9.txt || true
           echo "--- shots:"
           ls shots | wc -l
           ls shots | head -40
@@ -119,7 +120,7 @@ jobs:
           name: disc-listing
           path: |
             listing.txt
-            probe8.txt
+            probe9.txt
             modcheck.txt
             shots/
             previews/
@@ -131,7 +132,7 @@ jobs:
           cp listing.txt disc-listing.txt
           gh release view playtest >/dev/null 2>&1 || gh release create playtest --title "Play-test screenshots" --notes "Play-test shots, the disc file listing and the menu texture dump."
           gh release upload playtest disc-listing.txt --clobber
-          [ -f probe8.txt ] && gh release upload playtest probe8.txt --clobber || true
+          [ -f probe9.txt ] && gh release upload playtest probe9.txt --clobber || true
           [ -f modcheck.txt ] && gh release upload playtest modcheck.txt --clobber || true
           if ls shots/*.png >/dev/null 2>&1; then
             gh release upload playtest shots/*.png --clobber || true

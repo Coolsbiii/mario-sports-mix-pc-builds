@@ -128,7 +128,7 @@ def verify_disc_layout(disc):
 
 class N:
     """The MSM mod tools' n.exe (LH decompress / compress), run directly on Windows or
-    through Wine elsewhere."""
+    through Wine elsewhere. A call that hangs is killed after two minutes."""
 
     def __init__(self, ndir, wine=None):
         self.exe = (Path(ndir) / "n.exe").resolve()
@@ -137,8 +137,19 @@ class N:
         self.wine = wine
 
     def run(self, args, cwd):
+        import os
+        import subprocess
         cmd = ([self.wine, str(self.exe)] if self.wine else [str(self.exe)]) + list(args)
-        result = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True)
+        env = dict(os.environ)
+        if self.wine:
+            env.setdefault("WINEDEBUG", "-all")
+            env.setdefault("WINEDLLOVERRIDES", "mscoree,mshtml=")
+            env.setdefault("WINEPREFIX", str(self.exe.parent.parent / ".wine"))
+        try:
+            result = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, env=env,
+                                    timeout=120)
+        except subprocess.TimeoutExpired:
+            raise SystemExit(f"n.exe {' '.join(args)} timed out (wine hung)")
         if result.returncode:
             tail = (result.stdout + result.stderr).strip()[-400:]
             raise SystemExit(f"n.exe {' '.join(args)} failed ({result.returncode}): {tail}")
