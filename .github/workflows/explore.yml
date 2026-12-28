@@ -52,9 +52,9 @@ jobs:
       - name: Decompress the menu files with n.exe
         run: |
           set -uo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq wine64 unzip || sudo apt-get install -y -qq wine unzip || true
-          curl -fsSL -o tools-common.zip https://raw.githubusercontent.com/yoshakami/MSM-Deluxe-Tools/main/installer/Common.zip || true
+          timeout 420 bash -c 'sudo apt-get update -qq && (sudo apt-get install -y -qq wine64 unzip || sudo apt-get install -y -qq wine unzip)' || echo "wine install failed or timed out"
+          command -v wine || true
+          curl -fsSL --max-time 120 -o tools-common.zip https://raw.githubusercontent.com/yoshakami/MSM-Deluxe-Tools/main/installer/Common.zip || true
           mkdir -p tools && unzip -q -o tools-common.zip -d tools || true
           N=$(find tools -iname 'n.exe' | head -1); echo "n.exe: $N"
           rm -rf probe-in && mkdir -p probe-in
@@ -82,8 +82,8 @@ jobs:
           n=0
           for f in *.bin; do
             first=$(head -c 1 "$f")
-            if [ "$first" = "@" ]; then
-              timeout 60 wine "$OLDPWD/$N" "$f" -x >/dev/null 2>&1 && n=$((n+1)) || true
+            if [ "$first" = "@" ] && [ -n "$N" ]; then
+              timeout 30 wine "$OLDPWD/$N" "$f" -x >/dev/null 2>&1 && n=$((n+1)) || true
             fi
           done
           cd ..
@@ -94,11 +94,23 @@ jobs:
       - name: Deep probe and texture dump
         run: |
           set -uo pipefail
-          python3 scripts/explore-probe.py probe-in shots probe7.txt || true
-          tail -c 3000 probe7.txt || true
+          python3 scripts/explore-probe.py probe-in shots probe8.txt || true
+          tail -c 3000 probe8.txt || true
           echo "--- shots:"
           ls shots | wc -l
           ls shots | head -40
+
+      - name: Test the prompts mod on the extracted disc
+        run: |
+          set -uo pipefail
+          N=$(find tools -iname 'n.exe' | head -1)
+          NDIR=$(dirname "$N")
+          rm -rf previews modcheck.txt
+          WARGS=()
+          if command -v wine >/dev/null 2>&1; then WARGS=(--wine wine); fi
+          python3 scripts/apply-mod.py extracted --ndir "$NDIR" "${WARGS[@]}" --preview previews 2>&1 | tee modcheck.txt || true
+          echo "--- previews:"
+          ls previews 2>/dev/null | head -60 || true
 
       - name: Upload probe files
         if: always()
@@ -107,8 +119,10 @@ jobs:
           name: disc-listing
           path: |
             listing.txt
-            probe7.txt
+            probe8.txt
+            modcheck.txt
             shots/
+            previews/
 
       - name: Publish the listing and textures on the playtest release
         env:
@@ -117,7 +131,11 @@ jobs:
           cp listing.txt disc-listing.txt
           gh release view playtest >/dev/null 2>&1 || gh release create playtest --title "Play-test screenshots" --notes "Play-test shots, the disc file listing and the menu texture dump."
           gh release upload playtest disc-listing.txt --clobber
-          [ -f probe7.txt ] && gh release upload playtest probe7.txt --clobber || true
+          [ -f probe8.txt ] && gh release upload playtest probe8.txt --clobber || true
+          [ -f modcheck.txt ] && gh release upload playtest modcheck.txt --clobber || true
           if ls shots/*.png >/dev/null 2>&1; then
             gh release upload playtest shots/*.png --clobber || true
+          fi
+          if ls previews/prev_*.png >/dev/null 2>&1; then
+            gh release upload playtest previews/prev_*.png --clobber || true
           fi
