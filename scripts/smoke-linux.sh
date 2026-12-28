@@ -53,7 +53,16 @@ GAME_PID=$!
   echo "press a" >&9
   sleep 5
   echo "shot $HERE/smoke/shot-14.ppm" >&9
-  for n in 15 16 17 18 19 20 21 22; do
+  # Exhibition player-count screen: pointer onto the 1P tile (top left), click A.
+  sleep 2
+  echo "pointer -0.59 -0.36" >&9
+  sleep 3
+  echo "shot $HERE/smoke/shot-15.ppm" >&9
+  sleep 2
+  echo "press a" >&9
+  sleep 5
+  echo "shot $HERE/smoke/shot-16.ppm" >&9
+  for n in 17 18 19 20 21 22 23 24; do
     sleep 4
     echo "press a" >&9
     sleep 3
