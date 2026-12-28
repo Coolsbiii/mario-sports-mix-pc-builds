@@ -13,6 +13,9 @@ HERE = Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location("tpl_dump", HERE / "tpl-dump.py")
 td = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(td)
+_hspec = importlib.util.spec_from_file_location("msm_huf", HERE / "msm-huf.py")
+huf = importlib.util.module_from_spec(_hspec)
+_hspec.loader.exec_module(huf)
 
 
 def u16(b, o):
@@ -181,43 +184,102 @@ def probe_font(data, finf, base, entry_end, stem, fi, out_dir, out):
                f"cols={cols} rows={rows} img={w}x{h} tex_off=0x{tex_off:x} tex_abs=0x{tex_abs:x}")
     out.append(f"      tex data: {avail} bytes, raw needs {tex_size * tex_count}, "
                f"bytes@tex_abs={data[tex_abs:tex_abs + 24].hex()}")
-    # is each page LZ77-compressed?
-    p = tex_abs
-    pages = []
-    ok_lz = 0
-    for pg in range(tex_count):
-        r = lz77(data, p, tex_size + 16)
-        if r is None:
-            break
-        dec, used = r
-        if len(dec) != tex_size:
-            out.append(f"      page {pg}: lz77 gave {len(dec)} bytes (want {tex_size})")
-            break
-        pages.append(dec)
-        ok_lz += 1
-        p += used
-    out.append(f"      lz77 pages: {ok_lz}/{tex_count} (consumed to 0x{p:x})")
-    if ok_lz == 0:
-        # maybe one stream for all pages?
-        r = lz77(data, tex_abs, tex_size * tex_count + 16)
-        if r:
-            out.append(f"      whole-block lz77 gave {len(r[0])} bytes (want {tex_size * tex_count})")
     fmt = tex_fmt & 0xFF
-    if ok_lz:
+    pages = []
+    comp_lens = []
+    if tex_fmt & 0x8000:
+        p = tex_abs
+        ok = True
+        for pg in range(tex_count):
+            if p + 4 > len(data):
+                out.append(f"      sheet {pg}: out of data")
+                ok = False
+                break
+            plen = u32(data, p)
+            payload = data[p + 4:p + 4 + plen]
+            if len(payload) != plen or not huf.is_huf(payload):
+                out.append(f"      sheet {pg}: bad header len={plen} "
+                           f"head={payload[:8].hex()}")
+                ok = False
+                break
+            try:
+                dec = huf.decompress(payload)
+            except Exception as exc:  # noqa: BLE001
+                out.append(f"      sheet {pg}: huffman failed {exc!r}")
+                ok = False
+                break
+            if len(dec) != tex_size:
+                out.append(f"      sheet {pg}: decoded {len(dec)} bytes, want {tex_size}")
+                ok = False
+                break
+            pages.append(dec)
+            comp_lens.append(plen)
+            p += 4 + plen
+        used = p - tex_abs
+        out.append(f"      huf sheets: {len(pages)}/{tex_count}, used {used} of "
+                   f"{avail} bytes, first lens {comp_lens[:6]}")
+        if ok and pages:
+            raw0 = pages[0]
+            try:
+                comp = huf.compress(raw0)
+                same = huf.decompress(comp) == raw0
+                out.append(f"      huf recompress page 0: {len(comp)} bytes "
+                           f"(original {4 + comp_lens[0]}), round trip {same}")
+            except Exception as exc:  # noqa: BLE001
+                out.append(f"      huf compress failed: {exc!r}")
+    if not pages:
+        rgba = td.decode_gx(data, tex_abs, w, h, fmt)
+        if rgba:
+            name = f"fdiag_{stem}_{fi}_raw.png"
+            td.write_png(out_dir / name, w, h, rgba)
+            out.append(f"      wrote {name} raw ({w}x{h} fmt {fmt})")
+    else:
         for pg in range(min(2, len(pages))):
             rgba = td.decode_gx(pages[pg], 0, w, h, fmt)
             if rgba:
                 name = f"fdiag_{stem}_{fi}_p{pg}.png"
                 td.write_png(out_dir / name, w, h, rgba)
                 out.append(f"      wrote {name} ({w}x{h} fmt {fmt})")
-    else:
-        rgba = td.decode_gx(data, tex_abs, w, h, fmt)
-        if rgba:
-            name = f"fdiag_{stem}_{fi}_raw.png"
-            td.write_png(out_dir / name, w, h, rgba)
-            out.append(f"      wrote {name} raw ({w}x{h} fmt {fmt})")
     glyph = glyphs_from_cmap(data, base + z - 8, base, out)
     out.append(f"      total glyphs mapped: {len(glyph)}")
+    pua = sorted(c for c in glyph if 0xE000 <= c <= 0xE0FF)
+    if pua and pages:
+        per = max(1, cols * rows)
+        cw, ch = cell_w, cell_h
+        cols_sheet = min(8, len(pua))
+        rows_sheet = (len(pua) + cols_sheet - 1) // cols_sheet
+        sw, sh = cols_sheet * (cw + 2), rows_sheet * (ch + 2)
+        sheet = bytearray(sw * sh * 4)
+        cache = {}
+        for idx, code in enumerate(pua):
+            g = glyph[code]
+            pg, cell = g // per, g % per
+            if pg >= len(pages):
+                continue
+            if pg not in cache:
+                cache[pg] = td.decode_gx(pages[pg], 0, w, h, fmt)
+            rgba = cache[pg]
+            if rgba is None:
+                continue
+            gx = (cell % cols) * cw
+            gy = (cell // cols) * ch
+            ox = (idx % cols_sheet) * (cw + 2) + 1
+            oy = (idx // cols_sheet) * (ch + 2) + 1
+            for yy in range(ch):
+                sy = gy + yy
+                if sy >= h:
+                    break
+                for xx in range(cw):
+                    sx = gx + xx
+                    if sx >= w:
+                        break
+                    si = (sy * w + sx) * 4
+                    di = ((oy + yy) * sw + ox + xx) * 4
+                    sheet[di:di + 4] = rgba[si:si + 4]
+        name = f"pua_{stem}_{fi}.png"
+        td.write_png(out_dir / name, sw, sh, sheet)
+        out.append(f"      wrote {name} ({sw}x{sh}, {len(pua)} cells, row-major): "
+                   + " ".join(f"{i}:{c:04x}" for i, c in enumerate(pua)))
     # pointers into the font in the entry preamble
     hits = []
     for cand, label in ((x, "X"), (y, "Y"), (z, "Z"), (tex_off, "tex_off")):

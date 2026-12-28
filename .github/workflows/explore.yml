@@ -12,6 +12,7 @@ on:
       - '.github/workflows/explore.yml'
       - 'scripts/tpl-dump.py'
       - 'scripts/font-probe.py'
+      - 'scripts/msm-huf.py'
 
 permissions:
   contents: write
