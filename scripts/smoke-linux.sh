@@ -26,19 +26,35 @@ export WII_RECOMP_SCALE=1
 PIPE_PATH="$HERE/smoke/control"
 export WII_RECOMP_CONTROL="$PIPE_PATH"
 
-# The game gets a hard 150 s ceiling (SIGKILL 10 s later if it ignores SIGTERM).
-timeout -k 10 150s bash -c 'cd play && exec ./wii-recomp "games/'"$ID"'.wrd"' > smoke/run.log 2>&1 &
+# The game gets a hard 240 s ceiling (SIGKILL 10 s later if it ignores SIGTERM).
+timeout -k 10 240s bash -c 'cd play && exec ./wii-recomp "games/'"$ID"'.wrd"' > smoke/run.log 2>&1 &
 GAME_PID=$!
 
-# Wait for the game to make its control pipe, then play: tap A every few seconds (Wii
-# strap screen -> save-data prompt -> title) and grab a picture after each tap.
+# Wait for the game to make its control pipe, then play it like a person at the keyboard:
+# A taps through the boot screens, the pointer onto Exhibition, A into the menus, and a
+# picture after every step.
 (
   for i in $(seq 1 120); do [ -p "$PIPE_PATH" ] && break; sleep 1; done
   exec 9>"$PIPE_PATH"
   sleep 10
   echo "shot $HERE/smoke/shot-1.ppm" >&9
   for n in 2 3 4 5 6 7 8 9 10 11 12; do
-    sleep 6
+    sleep 5
+    echo "press a" >&9
+    sleep 3
+    echo "shot $HERE/smoke/shot-$n.ppm" >&9
+  done
+  # Dodgeball mode select: pointer onto the Exhibition button (top right), then click A.
+  sleep 2
+  echo "pointer 0.47 -0.39" >&9
+  sleep 3
+  echo "shot $HERE/smoke/shot-13.ppm" >&9
+  sleep 2
+  echo "press a" >&9
+  sleep 5
+  echo "shot $HERE/smoke/shot-14.ppm" >&9
+  for n in 15 16 17 18 19 20 21 22; do
+    sleep 4
     echo "press a" >&9
     sleep 3
     echo "shot $HERE/smoke/shot-$n.ppm" >&9

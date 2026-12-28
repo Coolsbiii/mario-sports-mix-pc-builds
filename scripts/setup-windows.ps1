@@ -145,6 +145,7 @@ pause
 Set-Content "$play\Play (debug).bat" $debugBat -Encoding ASCII
 Copy-Item "$here\scripts\launcher\Launch.ps1" "$play\Launch.ps1" -Force
 Copy-Item "$here\scripts\launcher\Launch.bat" "$play\Launch.bat" -Force
+Copy-Item "$here\scripts\controllers.ini" "$play\controllers.ini" -Force
 
 Write-Host ""
 Write-Host "Done. Start the game with $play\Play.bat"

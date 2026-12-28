@@ -6,8 +6,8 @@
   "fifo_breakpoints": false,
   "scale": "3/1",
   "runtime": {
-    "repository": "https://github.com/SirWinstonChurchillTheFirst/wii-recomp.git",
-    "commit": "3367ea40770084c8e669f111211444a91cdbfe96"
+    "repository": "https://github.com/Zontex/wii-recomp.git",
+    "commit": "b4ffa87a4efb188340b9a4d87008ef670b576adc"
   },
   "disc": {
     "source": "https://archive.org/download/mario-sports-mix-wii/Mario%20Sports%20Mix%20%28USA%29%20%28En%2CFr%2CEs%29.zip",

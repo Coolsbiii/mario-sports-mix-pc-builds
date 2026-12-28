@@ -120,6 +120,7 @@ if ls "$SDL3_PREFIX"/lib*/libSDL3.so* >/dev/null 2>&1 && [ ! -e "$PLAY/lib/libSD
   cp -L "$SDL3_PREFIX"/lib*/libSDL3.so* "$PLAY/lib/" 2>/dev/null || true
 fi
 cp "$HERE/scripts/launcher/launch.sh" "$PLAY/launch.sh"
+cp "$HERE/scripts/controllers.ini" "$PLAY/controllers.ini"
 cat > "$PLAY/play.sh" <<EOF
 #!/usr/bin/env bash
 cd "\$(dirname "\$0")"
