@@ -23,10 +23,10 @@ ICD=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -1 || true)
 
 export WII_RECOMP_MUTE=1
 export WII_RECOMP_SCALE=1
-# Per-second activity (including the pictures that reached the screen: the frame rate) and
-# the runtime's own frame-rate log, so the run leaves a real fps number beside the shots.
-export WII_RECOMP_ACTIVITY=1
+# Per-second frame counts (FPS_LOG) and every frame's time in ms (FRAME_LOG), so the run
+# leaves an fps and frame-time report beside the shots.
 export WII_RECOMP_FPS_LOG=1
+export WII_RECOMP_FRAME_LOG=1
 PIPE_PATH="$HERE/smoke/control"
 export WII_RECOMP_CONTROL="$PIPE_PATH"
 
@@ -93,37 +93,47 @@ GAME_PID=$!
   echo "press a" >&9
   sleep 4
   echo "shot $HERE/smoke/shot-21.ppm" >&9
-  # Mario is locked in on Select Character. The game now fills the three CPU slots on its
-  # own, one card at a time, then cuts to the VS screen and loads the match. Keep pressing
-  # A to skip any prompt and take a picture every 4 s through all of it.
-  for n in $(seq 22 40); do
+  # Mario is locked in on Select Character. The game fills the three CPU slots on its own,
+  # one card at a time, then opens the difficulty dialog (its default highlight is Back).
+  # Press A through the picks and take a picture every 4 s.
+  for n in $(seq 22 30); do
     sleep 2
     echo "press a" >&9
     sleep 2
     echo "shot $HERE/smoke/shot-$n.ppm" >&9
   done
-  # In the match: run, shoot, let go — then the activity log has a real frame rate.
-  sleep 2
+  # Move the highlight to OK (right + A) and keep confirming through the VS screen and the
+  # sports' tips until the match is on screen.
+  for n in $(seq 31 42); do
+    sleep 1
+    echo "press right" >&9
+    sleep 1
+    echo "press a" >&9
+    sleep 1
+    echo "shot $HERE/smoke/shot-$n.ppm" >&9
+  done
+  # In the match: run with the stick, pass/shoot with A, shake the remote (for the gesture
+  # actions), then stop — with a picture at each step and the frame log recording times.
   echo "hold right" >&9
   echo "stick 0.8 0.0" >&9
   echo "nunchuk stick 0.8 0.0" >&9
   sleep 2
   echo "press a" >&9
   sleep 1
-  echo "shot $HERE/smoke/shot-41.ppm" >&9
+  echo "shot $HERE/smoke/shot-43.ppm" >&9
   sleep 1
-  echo "press a" >&9
+  echo "shake" >&9
   sleep 1
-  echo "shot $HERE/smoke/shot-42.ppm" >&9
+  echo "shot $HERE/smoke/shot-44.ppm" >&9
   sleep 2
   echo "release right" >&9
   echo "stick 0.0 0.0" >&9
   echo "nunchuk stick 0.0 0.0" >&9
   echo "press a" >&9
-  sleep 1
-  echo "shot $HERE/smoke/shot-43.ppm" >&9
+  sleep 4
+  echo "shot $HERE/smoke/shot-45.ppm" >&9
   sleep 5
-  echo "shot $HERE/smoke/shot-44.ppm" >&9
+  echo "shot $HERE/smoke/shot-46.ppm" >&9
   sleep 6
   # Done: the console's power button saves and closes the run cleanly.
   echo "power" >&9
@@ -144,12 +154,15 @@ tail -n 8 smoke/run.log || true
 for ppm in smoke/shot-*.ppm; do
   [ -f "$ppm" ] && python3 scripts/ppm2png.py "$ppm"
 done
-# Frame rate from the runtime's per-second activity lines: "N to screen" is the pictures
-# that reached the screen that second. The number is for the software Vulkan driver this
-# headless test runs on, not a GPU.
-grep -aE "^second [0-9]+:" smoke/run.log > smoke/activity.txt || true
-awk '/^second [0-9]+:/ { n=-1; for (i=1; i<=NF; i++) if ($i=="to" && $(i+1)=="screen") n=$(i-1); if (n>=0) { s+=n; c++; if (c==1 || n<min) min=n; if (n>max) max=n } } END { if (c) printf "frames shown per second: avg %.1f, min %d, max %d over %d s\n", s/c, min, max, c; else print "no per-second activity lines in the log" }' smoke/activity.txt | tee smoke/fps.txt
-grep -aiE "fps" smoke/run.log | tail -5 >> smoke/fps.txt || true
+# Frame rate and frame times from the runtime's own logs: WII_RECOMP_FPS_LOG prints "fps N"
+# once a second and WII_RECOMP_FRAME_LOG prints each frame's time in ms ("frame X.XX").
+# These numbers are for the software Vulkan driver this headless test runs on, not a GPU.
+{
+  grep -a '^fps ' smoke/run.log | awk '{ v=$2+0; s+=v; n++; if (n==1 || v<min) min=v; if (v>max) max=v } END { if (n) printf "frames per second (FPS_LOG, %d s): avg %.1f, min %.1f, max %.1f\n", n, s/n, min, max; else print "fps: no FPS_LOG lines in the log" }'
+  grep -a '^frame ' smoke/run.log | awk '{ print $2+0 }' | sort -n > smoke/frame-times.txt
+  awk 'NR==1 { min=$1 } { a[NR]=$1; s+=$1 } END { if (NR) { p95=a[int(NR*0.95)]; if (p95=="") p95=a[NR]; printf "frame time (FRAME_LOG, %d frames): avg %.2f ms, p95 %.2f ms, max %.2f ms\n", NR, s/NR, p95, a[NR] } else print "frame time: no FRAME_LOG lines in the log" }' smoke/frame-times.txt
+  printf 'slow frames over 20 ms: %s\n' "$(grep -ac '^slow frame ' smoke/run.log || true)"
+} | tee smoke/fps.txt
 echo "--- frame rate:"
 cat smoke/fps.txt
 SHOTS=$(ls smoke/shot-*.png 2>/dev/null | wc -l)

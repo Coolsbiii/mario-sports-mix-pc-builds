@@ -12,8 +12,10 @@ scripts and is public so GitHub Actions runs free (the private repo's minutes ar
 - **Play-test screenshots**: the [`playtest` release](../../releases/tag/playtest) —
   `shot-N.png` from a headless boot (Xvfb + lavapipe) of the built Linux game, taken through
   the runtime's control pipe: boot, Exhibition, Single Player, 2 on 2, Select Character with
-  Mario picked, the CPU picks, the match and a few shots in it. `fps.txt` holds the frame rate
-  the run showed (`WII_RECOMP_ACTIVITY` per-second counts; software Vulkan, not a GPU).
+  Mario picked, the CPU picks, the difficulty dialog, the VS screen, the match and shots in
+  it. `fps.txt` holds the frame rate and frame times the run showed (`WII_RECOMP_FPS_LOG` /
+  `WII_RECOMP_FRAME_LOG`: avg/min/max fps, avg/p95/max ms, slow frames; software Vulkan, not
+  a GPU).
 - **Mouse and keyboard prompts**: the build applies `scripts/apply-mod.py` to the extracted
   disc before translating it, redrawing the game's own Wii button icons (the `B` badge on
   menu buttons, the tutorial and how-to-play button textures and the icon fonts the HUD and
