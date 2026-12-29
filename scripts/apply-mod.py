@@ -340,6 +340,7 @@ def paint_texture(data, t, label):
 # something different in another layout).
 TPL_RULES = [
     (r"^me_btn_minus_00$", "-", (40, 40)),
+    (r"^me_btn_minus_00$", "-", (24, 24)),
     (r"^me_btn_plus_00$", "=", (40, 40)),
     (r"^me_btn_top_00$", "=", (40, 40)),
     (r"^tut_btn_one_00$", "LMB", None),
@@ -354,7 +355,11 @@ TPL_RULES = [
     (r"^tut_cross_key_01$", "WASD", None),
     (r"^tut_C_button_01$", "WASD", None),
     (r"^me_ope_btn_A_00$", "LMB", (44, 44)),
+    # The 24x24 copy is the small round A prompt the in-match HUD draws (Return/confirm);
+    # the 52x97 one is the remote illustration and is left alone.
+    (r"^me_ope_btn_A_00$", "LMB", (24, 24)),
     (r"^me_ope_btn_two_00$", "2", None),
+    (r"^me_ope_btn_Z_00$", "Z", None),
     (r"^me_ope_cross_key_00$", "WASD", None),
     (r"^me_ope_cross_key_01$", "WASD", None),
     (r"^me_ope_stick$", "WASD", None),
