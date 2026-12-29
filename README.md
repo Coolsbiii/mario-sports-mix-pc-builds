@@ -21,7 +21,10 @@ scripts and is public so GitHub Actions runs free (the private repo's minutes ar
   menu buttons, the tutorial and how-to-play button textures and the icon fonts the HUD and
   messages use) as the PC key that does the job: A is the left mouse button, B the right,
   and the keyboard for the rest (see `scripts/controllers.ini`). The files are repacked with
-  `n.exe` from MSM-Deluxe-Tools.
+  `n.exe` from MSM-Deluxe-Tools. The launcher's **Controls...** button (and `launch.sh`
+  menu 9) lists both the keyboard/mouse and controller bindings; the motion actions
+  ("shake the Wii Remote": super shots, recovering balance) are **Q** on the keyboard and
+  the **R shoulder** on a controller.
 - **Save backups, restore and slots**: the launcher (`Launch.bat` / `launch.sh`) has Save
   data rows: it lists the game's saves, backs them up with timestamps into
   `play/save-backups/`, restores any backup, and starts from a chosen backup or from a fresh

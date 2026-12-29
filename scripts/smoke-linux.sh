@@ -30,9 +30,10 @@ export WII_RECOMP_FRAME_LOG=1
 PIPE_PATH="$HERE/smoke/control"
 export WII_RECOMP_CONTROL="$PIPE_PATH"
 
-# The game gets a hard 360 s ceiling (SIGKILL 10 s later if it ignores SIGTERM); the script
-# normally ends it earlier with the console's power button.
-timeout -k 10 360s bash -c 'cd play && exec ./wii-recomp "games/'"$ID"'.wrd"' > smoke/run.log 2>&1 &
+# The game gets a hard 600 s ceiling (SIGKILL 10 s later if it ignores SIGTERM); the script
+# normally ends it earlier with the console's power button. Software Vulkan runs the game
+# in slow motion on a slow runner, so the play script has room for the menu animations.
+timeout -k 10 600s bash -c 'cd play && exec ./wii-recomp "games/'"$ID"'.wrd"' > smoke/run.log 2>&1 &
 GAME_PID=$!
 
 # Wait for the game to make its control pipe, then play it like a person at the keyboard:
@@ -94,9 +95,9 @@ GAME_PID=$!
   sleep 4
   echo "shot $HERE/smoke/shot-21.ppm" >&9
   # Mario is locked in on Select Character. The game fills the three CPU slots on its own,
-  # one card at a time, then opens the difficulty dialog (its default highlight is Back).
-  # Press A through the picks and take a picture every 4 s.
-  for n in $(seq 22 30); do
+  # one card at a time (in game time, which crawls under software Vulkan), then opens the
+  # difficulty dialog whose default highlight is Back. Press A and keep shooting every 4 s.
+  for n in $(seq 22 44); do
     sleep 2
     echo "press a" >&9
     sleep 2
@@ -104,7 +105,7 @@ GAME_PID=$!
   done
   # Move the highlight to OK (right + A) and keep confirming through the VS screen and the
   # sports' tips until the match is on screen.
-  for n in $(seq 31 42); do
+  for n in $(seq 45 60); do
     sleep 1
     echo "press right" >&9
     sleep 1
@@ -120,20 +121,20 @@ GAME_PID=$!
   sleep 2
   echo "press a" >&9
   sleep 1
-  echo "shot $HERE/smoke/shot-43.ppm" >&9
+  echo "shot $HERE/smoke/shot-61.ppm" >&9
   sleep 1
   echo "shake" >&9
   sleep 1
-  echo "shot $HERE/smoke/shot-44.ppm" >&9
+  echo "shot $HERE/smoke/shot-62.ppm" >&9
   sleep 2
   echo "release right" >&9
   echo "stick 0.0 0.0" >&9
   echo "nunchuk stick 0.0 0.0" >&9
   echo "press a" >&9
   sleep 4
-  echo "shot $HERE/smoke/shot-45.ppm" >&9
+  echo "shot $HERE/smoke/shot-63.ppm" >&9
   sleep 5
-  echo "shot $HERE/smoke/shot-46.ppm" >&9
+  echo "shot $HERE/smoke/shot-64.ppm" >&9
   sleep 6
   # Done: the console's power button saves and closes the run cleanly.
   echo "power" >&9
@@ -165,6 +166,11 @@ done
 } | tee smoke/fps.txt
 echo "--- frame rate:"
 cat smoke/fps.txt
+if grep -aqE "game panic|game fatal error" smoke/run.log; then
+  echo "FAIL: the game reported an error (see smoke/run.log)"
+  exit 1
+fi
+grep -q '^frames per second' smoke/fps.txt || { echo "FAIL: no fps report was written"; exit 1; }
 SHOTS=$(ls smoke/shot-*.png 2>/dev/null | wc -l)
 echo "Screenshots written: $SHOTS"
 [ "$SHOTS" -gt 0 ]

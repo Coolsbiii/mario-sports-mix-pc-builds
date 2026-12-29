@@ -171,6 +171,37 @@ saves_menu() {
   done
 }
 
+controls_text() {
+  cat <<'EOF'
+Keyboard and mouse
+  Mouse                    Pointer / aim
+  Left click or E/Enter    A: confirm, pass, shoot
+  Right click or Backspace B: cancel, back
+  W A S D or arrows        Move
+  Q                        Shake the remote: super shot, recover balance
+  1 / 2                    Buttons 1 and 2
+  = / -                    Plus / minus
+  H                        Home
+  C / Z                    Nunchuk C / Z
+  X, C, Z, V               Classic Controller L, R, ZL, ZR
+  F2 / F3                  Next attachment / MotionPlus
+  Space                    Balance Board
+  F11 or Alt+Enter         Full screen
+
+Controller
+  Left stick               Move
+  Right stick              Pointer (click the right stick to recenter)
+  Right face button        A (Xbox B, PS circle, Switch A): confirm, pass, shoot
+  Bottom face or ZR        B (Xbox A, PS cross, Switch B): cancel, back
+  R shoulder               Shake the remote: super shot, recover balance
+  Left / top face          Buttons 1 / 2 (Xbox X / Y, PS square / triangle)
+  L shoulder / ZL          Nunchuk C / Z
+  D-pad                    D-pad
+  Start / Back             Plus / minus
+  Guide / Home             Home
+EOF
+}
+
 menu() {
   while true; do
     echo
@@ -183,6 +214,7 @@ menu() {
     echo " 6) Player 3's remote  ${ATTACH[2]}"
     echo " 7) Player 4's remote  ${ATTACH[3]}"
     echo " 8) Save data          start from: $SAVE_CHOICE"
+    echo " 9) Controls           keyboard, mouse and controller bindings"
     echo " p) Play"
     echo " q) Quit"
     printf 'Choose: '
@@ -194,9 +226,10 @@ menu() {
       3) if [ "$SOUND" = yes ]; then SOUND=no; else SOUND=yes; fi ;;
       4|5|6|7) change_attachment $((answer - 4)) ;;
       8) saves_menu ;;
+      9) echo; controls_text; printf 'Press Enter to go back: '; read -r _ || true ;;
       p|P|'') return 0 ;;
       q|Q) exit 0 ;;
-      *) echo "  p to play, q to quit, or a number from 1 to 8." ;;
+      *) echo "  p to play, q to quit, or a number from 1 to 9." ;;
     esac
   done
 }

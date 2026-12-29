@@ -438,13 +438,13 @@ TEXT_SUB = [
     ("- Button", "-"),
     ("+ Button", "="),
     ("HOME Button", "H"),
-    ("shake the Wii Remote", "press Q"),
-    ("shake the \nWii Remote", "press Q"),
-    ("shake the\nWii Remote", "press Q"),
-    ("shake the Wii \nRemote", "press Q"),
-    ("shake the Wii\nRemote", "press Q"),
-    ("shake the \nWii \nRemote", "press Q"),
-    ("shake the\nWii\nRemote", "press Q"),
+    ("shake the Wii Remote", "press Q or pad R"),
+    ("shake the \nWii Remote", "press Q or pad R"),
+    ("shake the\nWii Remote", "press Q or pad R"),
+    ("shake the Wii \nRemote", "press Q or pad R"),
+    ("shake the Wii\nRemote", "press Q or pad R"),
+    ("shake the \nWii \nRemote", "press Q or pad R"),
+    ("shake the\nWii\nRemote", "press Q or pad R"),
 ]
 
 

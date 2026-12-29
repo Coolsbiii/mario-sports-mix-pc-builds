@@ -286,7 +286,43 @@ $closeButton.AutoSize = $true
 $closeButton.MinimumSize = New-Object System.Drawing.Size -ArgumentList 90, 0
 $closeButton.Add_Click({ $form.Close() })
 
+$controlsButton = New-Object System.Windows.Forms.Button
+$controlsButton.Text = 'Controls...'
+$controlsButton.AutoSize = $true
+$controlsButton.Add_Click({
+  $text = @(
+    'Keyboard and mouse',
+    '  Mouse                    Pointer / aim',
+    '  Left click or E/Enter    A: confirm, pass, shoot',
+    '  Right click or Backspace B: cancel, back',
+    '  W A S D or arrows        Move',
+    '  Q                        Shake the remote: super shot, recover balance',
+    '  1 / 2                    Buttons 1 and 2',
+    '  = / -                    Plus / minus',
+    '  H                        Home',
+    '  C / Z                    Nunchuk C / Z',
+    '  X, C, Z, V               Classic Controller L, R, ZL, ZR',
+    '  F2 / F3                  Next attachment / MotionPlus',
+    '  Space                    Balance Board',
+    '  F11 or Alt+Enter         Full screen',
+    '',
+    'Controller',
+    '  Left stick               Move',
+    '  Right stick              Pointer (click the right stick to recenter)',
+    '  Right face button        A (Xbox B, PS circle, Switch A): confirm, pass, shoot',
+    '  Bottom face or ZR        B (Xbox A, PS cross, Switch B): cancel, back',
+    '  R shoulder               Shake the remote: super shot, recover balance',
+    '  Left / top face          Buttons 1 / 2 (Xbox X / Y, PS square / triangle)',
+    '  L shoulder / ZL          Nunchuk C / Z',
+    '  D-pad                    D-pad',
+    '  Start / Back             Plus / minus',
+    '  Guide / Home             Home'
+  ) -join [Environment]::NewLine
+  [System.Windows.Forms.MessageBox]::Show($form, $text, 'Mario Sports Mix controls') | Out-Null
+})
+
 $buttons.Controls.Add($playButton)
+$buttons.Controls.Add($controlsButton)
 $buttons.Controls.Add($closeButton)
 $grid.Controls.Add($buttons, 0, $script:row)
 $grid.SetColumnSpan($buttons, 2)
