@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths-ignore:
       - '.github/workflows/explore.yml'
+      - '.github/workflows/saves.yml'
       - 'scripts/explore-probe.py'
       - 'scripts/tpl-dump.py'
       - 'scripts/font-probe.py'

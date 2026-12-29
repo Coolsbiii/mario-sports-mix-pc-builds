@@ -24,6 +24,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Syntax check the launcher and the save tools
+        run: |
+          bash -n scripts/launcher/launch.sh
+          python3 -m py_compile scripts/saves.py
+          pwsh -NoProfile -Command '
+            $bad = 0
+            foreach ($file in @("scripts/launcher/Launch.ps1", "scripts/Saves.ps1", "scripts/saves-cli.ps1", "scripts/setup-windows.ps1")) {
+              $tokens = $null
+              $errors = $null
+              [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path, [ref]$tokens, [ref]$errors)
+              if ($errors -and $errors.Count -gt 0) {
+                Write-Host "PARSE FAIL $file"
+                foreach ($e in $errors) { Write-Host ("  line " + $e.Extent.StartLineNumber + ": " + $e.Message) }
+                $bad = 1
+              } else {
+                Write-Host "PARSE OK $file"
+              }
+            }
+            exit $bad
+          '
+
       - name: Test the save tool
         run: bash scripts/test-saves.sh 2>&1 | tee savestest.txt
 
