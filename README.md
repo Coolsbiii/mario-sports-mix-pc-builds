@@ -20,6 +20,13 @@ scripts and is public so GitHub Actions runs free (the private repo's minutes ar
   messages use) as the PC key that does the job: A is the left mouse button, B the right,
   and the keyboard for the rest (see `scripts/controllers.ini`). The files are repacked with
   `n.exe` from MSM-Deluxe-Tools.
+- **Save backups, restore and slots**: the launcher (`Launch.bat` / `launch.sh`) has Save
+  data rows: it lists the game's saves, backs them up with timestamps into
+  `play/save-backups/`, restores any backup, and starts from a chosen backup or from a fresh
+  Wii-style save. The current save is always backed up and checked before it is replaced or
+  reset. From the command line: `scripts/saves-cli.ps1` (Windows) or `scripts/saves.py`
+  (Linux). The saves folder is the runtime's own: `play/saves/`, or `WII_RECOMP_SAVES` when
+  set. `saves.yml` runs `scripts/test-saves.sh` on both tools.
 
 **What runs here**
 

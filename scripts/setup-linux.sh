@@ -147,6 +147,9 @@ if ls "$SDL3_PREFIX"/lib*/libSDL3.so* >/dev/null 2>&1 && [ ! -e "$PLAY/lib/libSD
 fi
 cp "$HERE/scripts/launcher/launch.sh" "$PLAY/launch.sh"
 cp "$HERE/scripts/controllers.ini" "$PLAY/controllers.ini"
+cp "$HERE/scripts/saves.py" "$PLAY/saves.py"
+cp "$HERE/scripts/Saves.ps1" "$PLAY/Saves.ps1"
+cp "$HERE/scripts/saves-cli.ps1" "$PLAY/saves-cli.ps1"
 cat > "$PLAY/play.sh" <<EOF
 #!/usr/bin/env bash
 cd "\$(dirname "\$0")"

@@ -11,6 +11,11 @@ $play = $PSScriptRoot
 $configPath = Join-Path $play 'launcher.ini'
 $controllersPath = Join-Path $play 'controllers.ini'
 
+# The save tool (Saves.ps1 beside this script): lists, backs up and restores the game's
+# saves. Older builds don't carry it, so the save rows only show when it's here.
+$savesScript = Join-Path $play 'Saves.ps1'
+if (Test-Path -LiteralPath $savesScript) { . $savesScript }
+
 # A scale the runtime accepts, from 1 (the Wii's own) to 4, or a fraction such as 5/2
 # (gx_draw.c's WII_RECOMP_SCALE).
 $pictures = @(
@@ -184,6 +189,65 @@ for ($p = 1; $p -le 4; $p++) {
   Add-Row "Player $p's remote" (New-Choice $settings["player$p"] $attachments)
 }
 
+# Save data: pick what the next Play starts from (the current save, a backup to restore, or
+# a fresh Wii save) and back up on demand. Restoring or starting fresh always backs up and
+# checks the current save first.
+$script:saveChoices = @()
+$script:saveCombo = $null
+$script:saveInfo = $null
+if (Get-Command Get-SaveBackups -ErrorAction SilentlyContinue) {
+  $script:saveCombo = New-Object System.Windows.Forms.ComboBox
+  $script:saveCombo.DropDownStyle = 'DropDownList'
+  $script:saveCombo.Width = 360
+
+  $script:saveInfo = New-Object System.Windows.Forms.Label
+  $script:saveInfo.AutoSize = $true
+
+  $saveButton = New-Object System.Windows.Forms.Button
+  $saveButton.Text = 'Back up save now'
+  $saveButton.AutoSize = $true
+
+  $savePanel = New-Object System.Windows.Forms.FlowLayoutPanel
+  $savePanel.AutoSize = $true
+  $savePanel.Controls.Add($saveButton)
+
+  function Update-SaveRows([int]$keep = 0) {
+    $script:saveChoices = @('current', 'fresh')
+    $script:saveCombo.Items.Clear()
+    [void]$script:saveCombo.Items.Add('Keep the current save')
+    [void]$script:saveCombo.Items.Add('Fresh Wii save (new game) - current save is backed up first')
+    foreach ($backup in @(Get-SaveBackups $play)) {
+      [void]$script:saveCombo.Items.Add(("Restore {0:yyyy-MM-dd HH:mm} - {1} ({2} files)" -f $backup.Created, $backup.Reason, $backup.FileCount))
+      $script:saveChoices += ('backup:' + $backup.Id)
+    }
+    if ($keep -lt 0 -or $keep -ge $script:saveCombo.Items.Count) { $keep = 0 }
+    $script:saveCombo.SelectedIndex = $keep
+    $state = Get-SaveSummary (Get-SavesFolder $play)
+    if (-not $state.Exists -or $state.Count -eq 0) {
+      $script:saveInfo.Text = 'Current save: none yet (the game makes one on its first start).'
+    } else {
+      $script:saveInfo.Text = ("Current save: {0} files, {1} bytes, last written {2:yyyy-MM-dd HH:mm}" -f $state.Count, $state.Bytes, $state.Newest)
+    }
+  }
+
+  $saveButton.Add_Click({
+    try {
+      $keep = $script:saveCombo.SelectedIndex
+      $id = New-SaveBackup $play 'manual'
+      if ($id) { [System.Windows.Forms.MessageBox]::Show($form, "Saved as $id", 'Mario Sports Mix') | Out-Null }
+      else { [System.Windows.Forms.MessageBox]::Show($form, 'There is no save yet to back up.', 'Mario Sports Mix') | Out-Null }
+      Update-SaveRows $keep
+    } catch {
+      [System.Windows.Forms.MessageBox]::Show($form, $_.Exception.Message, 'Mario Sports Mix') | Out-Null
+    }
+  })
+
+  Update-SaveRows
+  Add-Row 'Save for this run' $script:saveCombo
+  Add-Row '' $savePanel
+  Add-Row '' $script:saveInfo
+}
+
 $buttons = New-Object System.Windows.Forms.FlowLayoutPanel
 $buttons.AutoSize = $true
 $buttons.FlowDirection = 'RightToLeft'
@@ -205,6 +269,10 @@ $playButton.Add_Click({
     }
     Save-Config
     Apply-Controllers
+    if ($script:saveCombo) {
+      $choice = $script:saveChoices[$script:saveCombo.SelectedIndex]
+      if ($choice -and $choice -ne 'current') { [void](Prepare-SaveForLaunch $play $choice) }
+    }
     Start-Game
     $form.Close()
   } catch {

@@ -17,6 +17,7 @@ CONTROLLERS="$PLAY/controllers.ini"
 PICTURE=3/1
 FULLSCREEN=no
 SOUND=yes
+SAVE_CHOICE=current
 ATTACH=(nunchuk nunchuk nunchuk nunchuk)  # players 1 to 4
 
 trim() { local s=$1; s=${s#"${s%%[![:space:]]*}"}; s=${s%"${s##*[![:space:]]}"}; printf '%s' "$s"; }
@@ -126,6 +127,50 @@ change_attachment() {  # change_attachment <player index, 0 to 3>
   pick "Player $((index + 1))'s remote" "${ATTACHMENTS[@]}" && ATTACH[$index]=${ATTACHMENTS[$((REPLY - 1))]}
 }
 
+# The save tool (saves.py beside this script): lists, backs up, restores and prepares the
+# game's saves. Restoring or starting fresh always backs up the current save first.
+saves_tool() {  # saves_tool <args...>
+  if [ -f "$PLAY/saves.py" ] && command -v python3 >/dev/null 2>&1; then
+    python3 "$PLAY/saves.py" --play "$PLAY" "$@"
+  else
+    echo "  The save tool (saves.py and python3) isn't in this folder."
+    return 1
+  fi
+}
+
+saves_menu() {
+  local answer id
+  while true; do
+    echo
+    echo "Save data (this run starts from: $SAVE_CHOICE)"
+    echo " 1) Show the saves and backups"
+    echo " 2) Back up the save now"
+    echo " 3) Restore a backup now"
+    echo " 4) Start from a fresh Wii save (backs up the current save first)"
+    echo " 5) Start from a backup (backs up the current save first)"
+    echo " 6) Start from the current save"
+    echo " b) Back"
+    printf 'Choose: '
+    IFS= read -r answer || return 0
+    case "$answer" in
+      1) saves_tool list ;;
+      2) saves_tool backup manual ;;
+      3) saves_tool list
+         printf 'Backup id to restore: '
+         IFS= read -r id || continue
+         [ -n "$id" ] && saves_tool restore "$id" ;;
+      4) SAVE_CHOICE=fresh; echo "  The next Play starts with a fresh Wii save." ;;
+      5) saves_tool list
+         printf 'Backup id to start from: '
+         IFS= read -r id || continue
+         [ -n "$id" ] && SAVE_CHOICE="backup:$id" && echo "  The next Play starts from $id." ;;
+      6) SAVE_CHOICE=current; echo "  The next Play keeps the current save." ;;
+      b|B|'') return 0 ;;
+      *) echo "  b to go back, or a number from 1 to 6." ;;
+    esac
+  done
+}
+
 menu() {
   while true; do
     echo
@@ -137,6 +182,7 @@ menu() {
     echo " 5) Player 2's remote  ${ATTACH[1]}"
     echo " 6) Player 3's remote  ${ATTACH[2]}"
     echo " 7) Player 4's remote  ${ATTACH[3]}"
+    echo " 8) Save data          start from: $SAVE_CHOICE"
     echo " p) Play"
     echo " q) Quit"
     printf 'Choose: '
@@ -147,9 +193,10 @@ menu() {
       2) if [ "$FULLSCREEN" = yes ]; then FULLSCREEN=no; else FULLSCREEN=yes; fi ;;
       3) if [ "$SOUND" = yes ]; then SOUND=no; else SOUND=yes; fi ;;
       4|5|6|7) change_attachment $((answer - 4)) ;;
+      8) saves_menu ;;
       p|P|'') return 0 ;;
       q|Q) exit 0 ;;
-      *) echo "  p to play, q to quit, or a number from 1 to 4." ;;
+      *) echo "  p to play, q to quit, or a number from 1 to 8." ;;
     esac
   done
 }
@@ -158,6 +205,16 @@ load_config
 menu
 save_config
 apply_controllers
+
+# Restore the chosen backup or start fresh if the menu asked for it; this backs up and
+# checks the current save first and stops the launch if that fails.
+if [ "$SAVE_CHOICE" != current ]; then
+  if [ -f "$PLAY/saves.py" ] && command -v python3 >/dev/null 2>&1; then
+    python3 "$PLAY/saves.py" --play "$PLAY" prepare "$SAVE_CHOICE" || { echo "Couldn't prepare the save; not starting."; exit 1; }
+  else
+    echo "Couldn't prepare the save: saves.py or python3 is missing."; exit 1
+  fi
+fi
 
 GAME=$(ls "$PLAY"/games/*.wrd 2>/dev/null | head -1 || true)
 [ -n "$GAME" ] || { echo "No game image in $PLAY/games: build it first with scripts/setup-linux.sh"; exit 1; }
