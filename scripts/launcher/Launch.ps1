@@ -22,7 +22,8 @@ $pictures = @(
   @{ Label = 'Wii native (1x)'; Value = '1' },
   @{ Label = '2x'; Value = '2' },
   @{ Label = '2.5x'; Value = '5/2' },
-  @{ Label = '3x (as built)'; Value = '3/1' }
+  @{ Label = '3x (as built)'; Value = '3/1' },
+  @{ Label = '4x (sharpest)'; Value = '4' }
 )
 $attachments = @('none', 'nunchuk', 'classic')
 

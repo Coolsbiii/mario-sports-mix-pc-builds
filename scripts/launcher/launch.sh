@@ -22,14 +22,14 @@ ATTACH=(nunchuk nunchuk nunchuk nunchuk)  # players 1 to 4
 
 trim() { local s=$1; s=${s#"${s%%[![:space:]]*}"}; s=${s%"${s##*[![:space:]]}"}; printf '%s' "$s"; }
 
-valid_picture() { case "$1" in 1|2|5/2|3/1) return 0 ;; esac; return 1; }
+valid_picture() { case "$1" in 1|2|5/2|3/1|4) return 0 ;; esac; return 1; }
 valid_yes_no() { [ "$1" = yes ] || [ "$1" = no ]; }
 valid_attachment() { case "$1" in none|nunchuk|classic) return 0 ;; esac; return 1; }
 
 # The labels the menu shows for each picture size: a scale the runtime accepts, from 1
 # (the Wii's own) to 4, or a fraction such as 5/2 (gx_draw.c's WII_RECOMP_SCALE).
-PICTURE_VALUES=(1 2 5/2 3/1)
-PICTURE_NAMES=('Wii native (1x)' '2x' '2.5x' '3x (as built)')
+PICTURE_VALUES=(1 2 5/2 3/1 4)
+PICTURE_NAMES=('Wii native (1x)' '2x' '2.5x' '3x (as built)' '4x (sharpest)')
 ATTACHMENTS=(none nunchuk classic)
 
 picture_name() {
