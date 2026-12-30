@@ -163,6 +163,9 @@ tail -n 8 smoke/run.log || true
 for ppm in smoke/shot-*.ppm; do
   [ -f "$ppm" ] && python3 scripts/ppm2png.py "$ppm"
 done
+# The texture names the game asked for (WII_RECOMP_TEXTURE_LOG) and the replacements it
+# made, one per line: the names to give HD pack files for this game.
+grep -aE '^(textures: game|textures: replaced)' smoke/run.log | sort -u > smoke/textures.txt || true
 # Frame rate and frame times from the runtime's own logs: WII_RECOMP_FPS_LOG prints "fps N"
 # once a second and WII_RECOMP_FRAME_LOG prints each frame's time in ms ("frame X.XX").
 # These numbers are for the software Vulkan driver this headless test runs on, not a GPU.
