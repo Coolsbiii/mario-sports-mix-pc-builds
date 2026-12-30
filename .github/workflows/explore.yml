@@ -139,6 +139,26 @@ jobs:
           ls -la modcheck.txt previews 2>&1 | head -40
           head -c 4000 modcheck.txt
 
+      - name: Peek at the HD texture pack layout (archive.org rmke-01)
+        run: |
+          set -uo pipefail
+          rm -f packlist.txt RMKE01.rar
+          timeout -k 10 300 curl -fL --retry 2 -o RMKE01.rar "https://archive.org/download/rmke-01/RMKE01.rar" || true
+          ls -la RMKE01.rar || true
+          command -v 7z || true
+          (command -v 7z >/dev/null && 7z l RMKE01.rar) > packlist.txt 2>&1 || true
+          if [ ! -s packlist.txt ] || grep -q "Can't open\|Error" packlist.txt; then
+            (sudo apt-get update -qq && sudo apt-get install -y -qq unrar) >/dev/null 2>&1 || true
+            unrar lb RMKE01.rar > packlist_names.txt 2>&1 || true
+            head -c 200 packlist.txt || true
+            wc -l packlist_names.txt || true
+            head -200 packlist_names.txt
+          else
+            wc -l packlist.txt || true
+            grep -vE "^$" packlist.txt | head -120
+          fi
+          ls packlist* 2>/dev/null || true
+
       - name: Upload probe files
         if: always()
         uses: actions/upload-artifact@v4
@@ -171,4 +191,6 @@ jobs:
           [ -f probe14.txt ] && upload probe14.txt
           [ -f shots2/dump.txt ] && upload shots2/dump.txt
           [ -f shots2/fontdiag.txt ] && upload shots2/fontdiag.txt
+          [ -f packlist.txt ] && upload packlist.txt
+          [ -f packlist_names.txt ] && upload packlist_names.txt
           true
