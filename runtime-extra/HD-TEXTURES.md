@@ -17,7 +17,9 @@ Mario Sports Mix's PC port can replace the game's textures with HD images at dra
 Textures with no matching file keep the game's own picture. To see what was replaced, set
 the environment variable `WII_RECOMP_TEXTURE_LOG=1` before starting (or add
 `set WII_RECOMP_TEXTURE_LOG=1` at the top of `Play (debug).bat`): the log then prints one
-`textures: replaced <w>x<h> with <file>` line per replaced texture.
+`textures: replaced <w>x<h> with <file>` line per replaced texture, and one
+`textures: game tex1_<w>x<h>_<hash>_<format>` line for each texture the game draws, which is
+the name to give an HD file made for that texture.
 
 To keep a pack somewhere else, point `WII_RECOMP_HD_TEXTURES` at its folder instead of
 using `play\mods\textures`.

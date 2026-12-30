@@ -11,7 +11,8 @@
 // own pixels.
 //
 // DDS: DXT1, DXT3, DXT5 (BC1/BC2/BC3, including the DX10 header) and uncompressed 32-bit.
-// WII_RECOMP_TEXTURE_LOG=1 prints each replacement once.
+// WII_RECOMP_TEXTURE_LOG=1 prints each replacement once, and each texture the game draws
+// once as tex1_<w>x<h>_<hash>_<format>, the name an HD file for it takes.
 #include <dirent.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -217,6 +218,27 @@ static void start_once(void) {
   if (file_count) fprintf(stderr, "textures: %d replacement(s) in %s\n", file_count, folder);
 }
 
+// With WII_RECOMP_TEXTURE_LOG set, names each texture the game draws once, as an HD pack
+// file for it would be named: tex1_<width>x<height>_<hash>_<format>.
+enum { MAX_SEEN = 512 };
+static struct { uint32_t width, height, format; uint64_t hash; } seen[MAX_SEEN];
+static int seen_count;
+
+static void log_seen(uint32_t width, uint32_t height, int format, uint64_t hash) {
+  if (log_on < 0) log_on = getenv("WII_RECOMP_TEXTURE_LOG") != 0;
+  if (!log_on) return;
+  for (int i = 0; i < seen_count; i++) {
+    if (seen[i].width == width && seen[i].height == height && seen[i].format == (uint32_t)format && seen[i].hash == hash) return;
+  }
+  if (seen_count >= MAX_SEEN) return;
+  seen[seen_count].width = width;
+  seen[seen_count].height = height;
+  seen[seen_count].format = (uint32_t)format;
+  seen[seen_count].hash = hash;
+  seen_count++;
+  fprintf(stderr, "textures: game tex1_%ux%u_%016llx_%d\n", width, height, (unsigned long long)hash, format);
+}
+
 // ---------------------------------------------------------------- DDS (Dolphin's other pack format)
 
 static uint32_t le32(const uint8_t *p) {
@@ -347,10 +369,11 @@ HdTexture hd_texture_apply(uint32_t width, uint32_t height, uint32_t levels, int
   (void)rgba;
   HdTexture none = {0, 0, 0, 0};
   start_once();
-  if (!file_count) return none;
   uint32_t span = level0_bytes(format, width, height);
   if (!span || span > raw_bytes) span = raw_bytes;
   uint64_t hash = hd_texture_hash(raw, span);
+  log_seen(width, height, format, hash);
+  if (!file_count) return none;
   for (int i = 0; i < file_count; i++) {
     if (files[i].width != width || files[i].height != height || files[i].hash != hash) continue;
     FILE *file = fopen(files[i].path, "rb");
@@ -392,11 +415,67 @@ HdTexture hd_texture_apply(uint32_t width, uint32_t height, uint32_t levels, int
 }
 
 // A tiny self-test used by CI (cc -DHD_TEXTURES_TEST runtime-extra/hd_textures.c):
-// the standard XXH64 vectors of "abc" and the empty string at seed 0.
+// the standard XXH64 vectors of "abc" and the empty string at seed 0, then a 4x4 RGBA8
+// texture replaced by an uncompressed 32-bit DDS under a Dolphin-style pack name.
 #ifdef HD_TEXTURES_TEST
+static void put_le32(uint8_t *to, uint32_t value) {
+  to[0] = (uint8_t)value; to[1] = (uint8_t)(value >> 8); to[2] = (uint8_t)(value >> 16); to[3] = (uint8_t)(value >> 24);
+}
+
+static int write_dds(const char *path, int w, int h, const uint8_t *rgba) {
+  uint8_t header[128];
+  memset(header, 0, sizeof header);
+  memcpy(header, "DDS ", 4);
+  put_le32(header + 4, 124);
+  put_le32(header + 8, 0x100f);  // caps | height | width | pixel format | pitch.
+  put_le32(header + 12, (uint32_t)h);
+  put_le32(header + 16, (uint32_t)w);
+  put_le32(header + 20, (uint32_t)(w * 4));
+  put_le32(header + 76, 32);     // DDS_PIXELFORMAT size.
+  put_le32(header + 80, 0x41);   // rgb | alpha pixels.
+  put_le32(header + 88, 32);     // bit count.
+  put_le32(header + 92, 0x000000ff);
+  put_le32(header + 96, 0x0000ff00);
+  put_le32(header + 100, 0x00ff0000);
+  put_le32(header + 104, 0xff000000);
+  put_le32(header + 108, 0x1000);  // caps: texture.
+  FILE *file = fopen(path, "wb");
+  if (!file) return 0;
+  size_t put = fwrite(header, 1, sizeof header, file) + fwrite(rgba, 1, (size_t)w * h * 4, file);
+  fclose(file);
+  return put == sizeof header + (size_t)w * h * 4;
+}
+
 int main(void) {
   printf("%016llx\n", (unsigned long long)hd_texture_hash((const uint8_t *)"abc", 3));
   printf("%016llx\n", (unsigned long long)hd_texture_hash((const uint8_t *)"", 0));
-  return 0;
+
+  uint8_t raw[64];
+  for (int i = 0; i < (int)sizeof raw; i++) raw[i] = (uint8_t)(i * 3 + 1);
+  uint64_t hash = hd_texture_hash(raw, (uint32_t)sizeof raw);
+  char folder[] = "/tmp/hdtest-XXXXXX";
+  if (!mkdtemp(folder)) { printf("hd textures: replace FAIL, no temp folder\n"); return 1; }
+  char pack[512];
+  snprintf(pack, sizeof pack, "%s/RMKE01", folder);
+  mkdir(pack, 0755);
+  char path[600];
+  snprintf(path, sizeof path, "%s/tex1_4x4_%016llx_6.dds", pack, (unsigned long long)hash);
+  uint8_t hd[16];
+  for (int i = 0; i < 4; i++) {
+    hd[i * 4] = (uint8_t)(10 + i); hd[i * 4 + 1] = (uint8_t)(20 + i);
+    hd[i * 4 + 2] = (uint8_t)(30 + i); hd[i * 4 + 3] = 255;
+  }
+  if (!write_dds(path, 2, 2, hd)) { printf("hd textures: replace FAIL, cannot write %s\n", path); return 1; }
+  setenv("WII_RECOMP_HD_TEXTURES", folder, 1);
+  setenv("WII_RECOMP_TEXTURE_LOG", "1", 1);
+  HdTexture hit = hd_texture_apply(4, 4, 1, 6, 0, raw, (uint32_t)sizeof raw);
+  int ok = hit.rgba && hit.width == 2 && hit.height == 2 && hit.levels == 1;
+  for (int i = 0; ok && i < 4; i++) {
+    ok = hit.rgba[i * 4] == 10 + i && hit.rgba[i * 4 + 1] == 20 + i && hit.rgba[i * 4 + 2] == 30 + i && hit.rgba[i * 4 + 3] == 255;
+  }
+  HdTexture miss = hd_texture_apply(8, 8, 1, 6, 0, raw, (uint32_t)sizeof raw);
+  int miss_ok = miss.rgba == 0;
+  printf("hd textures: replace %s, no-match %s\n", ok ? "ok" : "FAIL", miss_ok ? "ok" : "FAIL");
+  return ok && miss_ok ? 0 : 1;
 }
 #endif

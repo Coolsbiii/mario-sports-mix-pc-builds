@@ -32,6 +32,9 @@ export WII_RECOMP_SHOW_AT_ONCE=1
 # leaves an fps and frame-time report beside the shots.
 export WII_RECOMP_FPS_LOG=1
 export WII_RECOMP_FRAME_LOG=1
+# Name each texture the game draws (tex1_<w>x<h>_<hash>_<format>) and each replacement, so
+# the run log shows the pack names for this game and that replacements were used.
+export WII_RECOMP_TEXTURE_LOG=1
 PIPE_PATH="$HERE/smoke/control"
 export WII_RECOMP_CONTROL="$PIPE_PATH"
 

@@ -34,6 +34,7 @@ jobs:
           cat hdhashes.txt
           grep -qx 44bc2cf5ad770999 hdhashes.txt
           grep -qx ef46db3751d8e999 hdhashes.txt
+          grep -qx 'hd textures: replace ok, no-match ok' hdhashes.txt
           pwsh -NoProfile -Command '
             $bad = 0
             foreach ($file in @("scripts/launcher/Launch.ps1", "scripts/Saves.ps1", "scripts/saves-cli.ps1", "scripts/setup-windows.ps1")) {
