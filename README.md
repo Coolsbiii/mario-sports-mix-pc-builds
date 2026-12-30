@@ -45,7 +45,10 @@ scripts and is public so GitHub Actions runs free (the private repo's minutes ar
 **What runs here**
 
 - `linux`: builds the game from the USA disc (RMKE01, SHA-1 checked) at 3x render scale,
-  boots it headless, plays it into a match with screenshots and prints the frame rate.
+  boots it headless, plays it into a match with screenshots and prints the frame rate. The
+  same run replaces one boot texture from a Dolphin-named DDS in `play/mods/textures` and
+  checks the log shows it replaced, and publishes `textures.txt` (the game's texture pack
+  names) and `gaps.txt`/`unsupported.txt` (what the runtime didn't do as the Wii's chip would).
 - `windows`: builds the Windows game (MSYS2 CLANG64 + clang + the `-D_FILE_OFFSET_BITS=64`
   patch for the >2 GB `.wrd`), uploads the artifact and publishes the single zip.
 - `wine`: boots the Windows exe under Wine + lavapipe as an extra smoke test.
