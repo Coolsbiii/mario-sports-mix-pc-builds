@@ -23,6 +23,11 @@ ICD=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -1 || true)
 
 export WII_RECOMP_MUTE=1
 export WII_RECOMP_SCALE=1
+# Let every picture through and show it as soon as it is drawn: on the software Vulkan
+# driver the game's 60 Hz pacing otherwise holds the whole game in slow motion, turning a
+# 30-second CPU pick into minutes of real time.
+export WII_RECOMP_FRAMES_UNHELD=1
+export WII_RECOMP_SHOW_AT_ONCE=1
 # Per-second frame counts (FPS_LOG) and every frame's time in ms (FRAME_LOG), so the run
 # leaves an fps and frame-time report beside the shots.
 export WII_RECOMP_FPS_LOG=1
@@ -30,11 +35,9 @@ export WII_RECOMP_FRAME_LOG=1
 PIPE_PATH="$HERE/smoke/control"
 export WII_RECOMP_CONTROL="$PIPE_PATH"
 
-# The game gets a hard 1200 s ceiling (SIGKILL 10 s later if it ignores SIGTERM); the script
-# normally ends it earlier with the console's power button. Software Vulkan runs the game
-# in slow motion on a slow runner (its 60 Hz picture waits on the software renderer), so
-# the play script has room for the menu animations.
-timeout -k 10 1200s bash -c 'cd play && exec ./wii-recomp "games/'"$ID"'.wrd"' > smoke/run.log 2>&1 &
+# The game gets a hard 600 s ceiling (SIGKILL 10 s later if it ignores SIGTERM); the script
+# normally ends it earlier with the console's power button.
+timeout -k 10 600s bash -c 'cd play && exec ./wii-recomp "games/'"$ID"'.wrd"' > smoke/run.log 2>&1 &
 GAME_PID=$!
 
 # A placeholder with a valid Dolphin-style pack name: the HD loader counts it when the
@@ -102,18 +105,17 @@ mkdir -p play/mods/textures
   sleep 4
   echo "shot $HERE/smoke/shot-21.ppm" >&9
   # Mario is locked in on Select Character. The game fills the three CPU slots on its own,
-  # then opens the difficulty dialog whose default highlight is Back; right + A advances the
-  # picks, picks OK on the dialog, and skips the VS screen and the sports' tips. On a slow
-  # software-rendered runner this takes many real minutes, so keep it going for up to 15
-  # minutes with a picture every minute; the match (if reached) is played through too.
-  for step in $(seq 1 300); do
-    sleep 1
-    echo "press right" >&9
+  # then opens the difficulty dialog whose default highlight is Back; A advances the picks
+  # (right + A picks OK on the dialog) and skips the VS screen and the sports' tips.
+  for step in $(seq 1 90); do
+    if [ $((step % 3)) -eq 0 ]; then
+      echo "press right" >&9
+    fi
     sleep 1
     echo "press a" >&9
     sleep 1
-    if [ $((step % 20)) -eq 0 ]; then
-      echo "shot $HERE/smoke/shot-$((21 + step / 20)).ppm" >&9
+    if [ $((step % 15)) -eq 0 ]; then
+      echo "shot $HERE/smoke/shot-$((21 + step / 15)).ppm" >&9
     fi
   done
   # In the match: hold the stick right, pass/shoot with A, shake the remote (the gesture
@@ -124,20 +126,20 @@ mkdir -p play/mods/textures
   sleep 2
   echo "press a" >&9
   sleep 1
-  echo "shot $HERE/smoke/shot-37.ppm" >&9
+  echo "shot $HERE/smoke/shot-28.ppm" >&9
   sleep 1
   echo "shake" >&9
   sleep 1
-  echo "shot $HERE/smoke/shot-38.ppm" >&9
+  echo "shot $HERE/smoke/shot-29.ppm" >&9
   sleep 2
   echo "release right" >&9
   echo "stick 0.0 0.0" >&9
   echo "nunchuk stick 0.0 0.0" >&9
   echo "press a" >&9
   sleep 4
-  echo "shot $HERE/smoke/shot-39.ppm" >&9
+  echo "shot $HERE/smoke/shot-30.ppm" >&9
   sleep 5
-  echo "shot $HERE/smoke/shot-40.ppm" >&9
+  echo "shot $HERE/smoke/shot-31.ppm" >&9
   sleep 6
   # Done: the console's power button saves and closes the run cleanly.
   echo "power" >&9
