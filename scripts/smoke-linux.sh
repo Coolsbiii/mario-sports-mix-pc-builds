@@ -189,6 +189,10 @@ done
 # The texture names the game asked for (WII_RECOMP_TEXTURE_LOG) and the replacements it
 # made, one per line: the names to give HD pack files for this game.
 grep -aE '^(textures: game|textures: replaced)' smoke/run.log | sort -u > smoke/textures.txt || true
+# What the runtime couldn't do as the Wii's chip would (gaps.txt beside the program, and
+# its "unsupported" notes in the log): the leads for anything that looks wrong on screen.
+[ -f play/gaps.txt ] && cp play/gaps.txt smoke/gaps.txt || true
+grep -a '^unsupported' smoke/run.log | sort | uniq -c > smoke/unsupported.txt || true
 # Frame rate and frame times from the runtime's own logs: WII_RECOMP_FPS_LOG prints "fps N"
 # once a second and WII_RECOMP_FRAME_LOG prints each frame's time in ms ("frame X.XX").
 # These numbers are for the software Vulkan driver this headless test runs on, not a GPU.
