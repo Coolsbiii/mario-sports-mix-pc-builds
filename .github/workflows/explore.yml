@@ -155,9 +155,10 @@ jobs:
             head -200 packlist_names.txt
           else
             wc -l packlist.txt || true
-            grep -vE "^$" packlist.txt | head -120
+            grep -vE "^$" packlist.txt | sed -n '1,120p' || true
           fi
           ls packlist* 2>/dev/null || true
+          true
 
       - name: Upload probe files
         if: always()
