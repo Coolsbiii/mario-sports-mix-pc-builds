@@ -12,6 +12,8 @@
 3. Mario Sports Mix moves its cursor 1.415 times the pointer's x (measured on its menus
    through the smoke test's pointer commands), so REACH_X = 250 over-reaches every edge.
    177 puts the cursor at the mouse's position instead.
+4. gx_texture.c calls the HD texture loader (runtime-extra/hd_textures.c) after it decodes
+   a texture, so a PNG in mods/textures named for that texture replaces it.
 
 Idempotent: running it twice changes nothing. Usage: patch-runtime.py <runtime folder>
 """
@@ -43,6 +45,29 @@ REACH_ANCHOR = 'static const float REACH_X = 250, REACH_Y = 226, LIGHTS_APART = 
 REACH_FIX = ('// Mario Sports Mix moves its cursor 1.415 times the pointer x, so 250 over-reaches\n'
              '// the screen; 177 puts the cursor under the mouse (measured with the smoke test).\n'
              'static const float REACH_X = 177, REACH_Y = 226, LIGHTS_APART = 130;')
+
+GX_INCLUDE_ANCHOR = '#include "memory_watch.h"'
+GX_INCLUDE_FIX = '#include "hd_textures.h"\n#include "memory_watch.h"'
+GX_HASH_ANCHOR = ('  if (memo && memo->key == identity) return texture;\n'
+                  '  if (memo) memo->key = identity;')
+GX_HASH_FIX = ('  if (memo && memo->key == identity) return texture;\n'
+               '  if (memo) memo->key = identity;\n'
+               '  const uint8_t *hd_source = source;\n'
+               '  uint32_t hd_bytes = bytes;')
+GX_RETURN_ANCHOR = ('  texture.width = width;\n'
+                    '  texture.height = height;\n'
+                    '  texture.levels = levels;\n'
+                    '  texture.rgba = pixels;\n'
+                    '  return texture;')
+GX_RETURN_FIX = ('  HdTexture hd = hd_texture_apply(width, height, levels, format, pixels, hd_source, hd_bytes);\n'
+                 '  if (hd.rgba) {\n'
+                 '    texture.width = hd.width;\n'
+                 '    texture.height = hd.height;\n'
+                 '    texture.levels = hd.levels;\n'
+                 '    texture.rgba = hd.rgba;\n'
+                 '    return texture;\n'
+                 '  }\n'
+                 + GX_RETURN_ANCHOR)
 
 
 def patch(runtime_dir):
@@ -78,6 +103,19 @@ def patch(runtime_dir):
     else:
         camera.write_text(text.replace(REACH_ANCHOR, REACH_FIX, 1))
         notes.append("patched wii_camera.c REACH_X = 177")
+
+    gx = Path(runtime_dir) / "recomp/runtime/gx_texture.c"
+    text = gx.read_text()
+    if "hd_textures.h" in text:
+        notes.append("already patched gx_texture.c HD textures")
+    elif GX_INCLUDE_ANCHOR not in text or GX_HASH_ANCHOR not in text or GX_RETURN_ANCHOR not in text:
+        raise SystemExit(f"patch-runtime: gx_texture.c anchors missing in {gx} (runtime checkout changed?)")
+    else:
+        text = text.replace(GX_INCLUDE_ANCHOR, GX_INCLUDE_FIX, 1)
+        text = text.replace(GX_HASH_ANCHOR, GX_HASH_FIX, 1)
+        text = text.replace(GX_RETURN_ANCHOR, GX_RETURN_FIX, 1)
+        gx.write_text(text)
+        notes.append("patched gx_texture.c HD textures")
     return "; ".join(notes)
 
 

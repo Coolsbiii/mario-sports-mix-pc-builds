@@ -25,6 +25,12 @@ scripts and is public so GitHub Actions runs free (the private repo's minutes ar
   menu 9) lists both the keyboard/mouse and controller bindings; the motion actions
   ("shake the Wii Remote": super shots, recovering balance) are **Q** on the keyboard and
   the **R shoulder** on a controller.
+- **HD texture packs**: drop a Dolphin-style texture pack's PNGs in `play/mods/textures/`
+  (any folder layout — the archive.org RMKE01 pack keeps its own folders) and they replace
+  the game's textures at draw time, at any picture size; a texture with no matching PNG
+  keeps the game's own. `play/HD-TEXTURES.txt` explains installing the RMKE01 HD texture
+  pack (archive.org item `rmke-01`). Built from `runtime-extra/hd_textures.c` and
+  `stb_image.h`, hooked into the runtime's gx_texture.c by `scripts/patch-runtime.py`.
 - **Save backups, restore and slots**: the launcher (`Launch.bat` / `launch.sh`) has Save
   data rows: it lists the game's saves, backs them up with timestamps into
   `play/save-backups/`, restores any backup, and starts from a chosen backup or from a fresh

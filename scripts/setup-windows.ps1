@@ -77,6 +77,8 @@ if ($LASTEXITCODE) { throw "Couldn't check out the runtime" }
 # without FILE_OFFSET_BITS=64); patch it in place, idempotently.
 & $python "$here\scripts\patch-runtime.py" $runtime
 if ($LASTEXITCODE) { throw "patch-runtime failed" }
+# HD texture loader: extra runtime sources; build_file.py compiles every runtime\*.c.
+Copy-Item "$here\runtime-extra\hd_textures.c", "$here\runtime-extra\hd_textures.h", "$here\runtime-extra\stb_image.h" -Destination "$runtime\recomp\runtime" -Force
 
 # 4. Extract the disc to a folder, apply the mouse-and-keyboard prompts mod, then
 #    translate the disc's PowerPC code to C, compile it and pack it as one .wrd image.
@@ -168,6 +170,8 @@ Copy-Item "$here\scripts\controllers.ini" "$play\controllers.ini" -Force
 Copy-Item "$here\scripts\Saves.ps1" "$play\Saves.ps1" -Force
 Copy-Item "$here\scripts\saves-cli.ps1" "$play\saves-cli.ps1" -Force
 Copy-Item "$here\scripts\saves.py" "$play\saves.py" -Force
+New-Item -ItemType Directory -Force "$play\mods\textures" | Out-Null
+Copy-Item "$here\runtime-extra\HD-TEXTURES.md" "$play\HD-TEXTURES.txt" -Force
 
 Write-Host ""
 Write-Host "Done. Start the game with $play\Play.bat"
