@@ -1,14 +1,16 @@
 // HD texture replacement for Mario Sports Mix.
 //
 // A pack lives in mods/textures beside the game (or wherever WII_RECOMP_HD_TEXTURES
-// points): PNGs named the way Dolphin's texture packs name them,
-//   tex1_<width>x<height>[_m]_<hash>[_<palette hash>][_<format>].png
-// in any folder under it, so the archive.org RMKE01 pack keeps its own folder layout.
-// The hash is XXH64 of the texture's stored level-0 bytes (seed 0), the same hash Dolphin
-// writes in its names, so a Dolphin pack matches without renaming. A PNG may be bigger
-// than the Wii texture: the draw then uses its size, keeping the picture sharp at 3x or
-// 4x. A texture with no matching PNG keeps the game's own pixels.
+// points): PNG or DDS files named the way Dolphin's texture packs name them,
+//   tex1_<width>x<height>[_m]_<hash>[_<palette hash>][_<format>].png|.dds
+// in any folder under it, so the archive.org RMKE01 pack keeps its own layout (its files
+// are DDS under RMKE01/). The hash is XXH64 of the texture's stored level-0 bytes (seed
+// 0), the same hash Dolphin writes in its names, so a Dolphin pack matches without
+// renaming. A replacement may be bigger than the Wii texture: the draw then uses its size,
+// keeping the picture sharp at 3x or 4x. A texture with no matching file keeps the game's
+// own pixels.
 //
+// DDS: DXT1, DXT3, DXT5 (BC1/BC2/BC3, including the DX10 header) and uncompressed 32-bit.
 // WII_RECOMP_TEXTURE_LOG=1 prints each replacement once.
 #include <dirent.h>
 #include <stdint.h>
@@ -29,7 +31,7 @@ enum { MAX_FILES = 4096, MAX_DEPTH = 4, MAX_FILE_BYTES = 64 * 1024 * 1024 };
 
 typedef struct {
   char *path;
-  uint32_t width, height;
+  uint32_t width, height;  // the game's size, from the file name
   uint64_t hash;
 } PackFile;
 
@@ -106,12 +108,11 @@ static uint32_t level0_bytes(int format, uint32_t width, uint32_t height) {
 
 static int lower(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
 
-static int ends_with_png(const char *name) {
-  size_t length = strlen(name);
-  static const char ext[] = ".png";
-  if (length <= 4) return 0;
-  for (int i = 0; i < 4; i++) {
-    if (lower((unsigned char)name[length - 4 + i]) != ext[i]) return 0;
+static int ends_with(const char *name, const char *ext) {
+  size_t length = strlen(name), ext_length = strlen(ext);
+  if (length <= ext_length) return 0;
+  for (size_t i = 0; i < ext_length; i++) {
+    if (lower((unsigned char)name[length - ext_length + i]) != ext[i]) return 0;
   }
   return 1;
 }
@@ -123,10 +124,10 @@ static int hex_value(int c) {
   return -1;
 }
 
-// tex1_<w>x<h>[_m]_<16 hex digits>... (or plain <w>x<h>_<hash>.png).
+// tex1_<w>x<h>[_m]_<16 hex digits>... (or plain <w>x<h>_<hash>.<ext>).
 static int parse_name(const char *name, uint32_t *out_w, uint32_t *out_h, uint64_t *out_hash) {
   const char *base = name;
-  for (const char *at = name; *at; at++) {
+  for (const char *at = name; at[0] && at[1] && at[2] && at[3] && at[4]; at++) {
     if (lower((unsigned char)at[0]) == 't' && lower((unsigned char)at[1]) == 'e' && lower((unsigned char)at[2]) == 'x' &&
         at[3] == '1' && at[4] == '_') {
       base = at + 5;
@@ -187,7 +188,7 @@ static void scan_folder(const char *folder, int depth) {
     if (!path) break;
     if (is_folder(path)) {
       scan_folder(path, depth + 1);
-    } else if (ends_with_png(entry->d_name)) {
+    } else if (ends_with(entry->d_name, ".png") || ends_with(entry->d_name, ".dds")) {
       uint32_t w, h;
       uint64_t hash;
       if (parse_name(entry->d_name, &w, &h, &hash)) {
@@ -216,6 +217,130 @@ static void start_once(void) {
   if (file_count) fprintf(stderr, "textures: %d replacement(s) in %s\n", file_count, folder);
 }
 
+// ---------------------------------------------------------------- DDS (Dolphin's other pack format)
+
+static uint32_t le32(const uint8_t *p) {
+  return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static void rgb565(uint16_t c, uint8_t *rgb) {
+  rgb[0] = (uint8_t)(((c >> 11) & 31) * 255 / 31);
+  rgb[1] = (uint8_t)(((c >> 5) & 63) * 255 / 63);
+  rgb[2] = (uint8_t)((c & 31) * 255 / 31);
+}
+
+// One 4x4 block of BC1 (kind 1), BC2 (2) or BC3 (3) into rgba, clipped to w x h.
+static void decode_bc(const uint8_t *block, int kind, uint8_t *rgba, int w, int h, int ox, int oy) {
+  const uint8_t *color = block + (kind == 1 ? 0 : 8);
+  uint16_t c0 = (uint16_t)(color[0] | color[1] << 8), c1 = (uint16_t)(color[2] | color[3] << 8);
+  uint8_t pal[4][3];
+  rgb565(c0, pal[0]);
+  rgb565(c1, pal[1]);
+  if (c0 > c1 || kind != 1) {
+    for (int i = 0; i < 3; i++) {
+      pal[2][i] = (uint8_t)((2 * pal[0][i] + pal[1][i]) / 3);
+      pal[3][i] = (uint8_t)((pal[0][i] + 2 * pal[1][i]) / 3);
+    }
+  } else {
+    for (int i = 0; i < 3; i++) pal[2][i] = (uint8_t)((pal[0][i] + pal[1][i]) / 2);
+    pal[3][0] = pal[3][1] = pal[3][2] = 0;
+  }
+  uint32_t bits = le32(color + 4);
+  uint8_t alphas[16];
+  if (kind == 2) {  // DXT3: 4-bit alpha per texel in the first 8 bytes
+    uint64_t abits = 0;
+    for (int i = 0; i < 8; i++) abits |= (uint64_t)block[i] << (8 * i);
+    for (int n = 0; n < 16; n++) alphas[n] = (uint8_t)(((abits >> (4 * n)) & 15) * 17);
+  } else if (kind == 3) {  // DXT5: two endpoints and 3-bit indices
+    uint8_t a0 = block[0], a1 = block[1], table[8];
+    table[0] = a0;
+    table[1] = a1;
+    if (a0 > a1) {
+      for (int i = 1; i <= 6; i++) table[1 + i] = (uint8_t)(((7 - i) * a0 + i * a1) / 7);
+    } else {
+      for (int i = 1; i <= 4; i++) table[1 + i] = (uint8_t)(((5 - i) * a0 + i * a1) / 5);
+      table[6] = 0;
+      table[7] = 255;
+    }
+    uint64_t abits = 0;
+    for (int i = 0; i < 6; i++) abits |= (uint64_t)block[2 + i] << (8 * i);
+    for (int n = 0; n < 16; n++) alphas[n] = table[(abits >> (3 * n)) & 7];
+  } else {
+    for (int n = 0; n < 16; n++) alphas[n] = 255;
+  }
+  for (int n = 0; n < 16; n++) {
+    int x = ox + (n & 3), y = oy + (n >> 2);
+    if (x >= w || y >= h) continue;
+    int index = (int)((bits >> (2 * n)) & 3);
+    uint8_t *to = rgba + ((size_t)y * w + x) * 4;
+    to[0] = pal[index][0];
+    to[1] = pal[index][1];
+    to[2] = pal[index][2];
+    to[3] = (kind == 1 && index == 3 && c0 <= c1) ? 0 : alphas[n];
+  }
+}
+
+// Decodes a DDS file's first image into a new RGBA buffer; 0 if it isn't a DDS this reads.
+static uint8_t *dds_decode(const uint8_t *data, size_t size, int *out_w, int *out_h) {
+  if (size < 128 || memcmp(data, "DDS ", 4)) return 0;
+  uint32_t h = le32(data + 12), w = le32(data + 16);
+  if (w < 1 || h < 1 || w > 8192 || h > 8192) return 0;
+  size_t offset = 128;
+  int kind = 0;
+  const uint8_t *fourcc = data + 84;
+  if (!memcmp(fourcc, "DX10", 4)) {
+    if (size < 148) return 0;
+    uint32_t dxgi = le32(data + 128);
+    offset = 148;
+    if (dxgi == 71 || dxgi == 72) kind = 1;
+    else if (dxgi == 74 || dxgi == 75) kind = 2;
+    else if (dxgi == 77 || dxgi == 78) kind = 3;
+    else return 0;
+  } else if (!memcmp(fourcc, "DXT1", 4)) {
+    kind = 1;
+  } else if (!memcmp(fourcc, "DXT3", 4)) {
+    kind = 2;
+  } else if (!memcmp(fourcc, "DXT5", 4)) {
+    kind = 3;
+  }
+  uint8_t *rgba = malloc((size_t)w * h * 4);
+  if (!rgba) return 0;
+  if (kind) {
+    size_t blocks_x = ((size_t)w + 3) / 4, blocks_y = ((size_t)h + 3) / 4, block_bytes = kind == 1 ? 8 : 16;
+    if (offset + blocks_x * blocks_y * block_bytes > size) { free(rgba); return 0; }
+    for (size_t by = 0; by < blocks_y; by++) {
+      for (size_t bx = 0; bx < blocks_x; bx++) {
+        const uint8_t *block = data + offset + (by * blocks_x + bx) * block_bytes;
+        decode_bc(block, kind, rgba, (int)w, (int)h, (int)bx * 4, (int)by * 4);
+      }
+    }
+  } else {
+    // Uncompressed: 32-bit pixels in the header's channel masks (RGBA or BGRA order).
+    uint32_t bits = le32(data + 88);
+    if (bits != 32 || offset + (size_t)w * h * 4 > size) { free(rgba); return 0; }
+    uint32_t rm = le32(data + 92), gm = le32(data + 96), bm = le32(data + 100), am = le32(data + 104);
+    for (size_t i = 0; i < (size_t)w * h; i++) {
+      uint32_t v = le32(data + offset + i * 4), out[4] = {0, 0, 0, 255};
+      uint32_t masks[4] = {rm, gm, bm, am};
+      for (int c = 0; c < 4; c++) {
+        uint32_t m = masks[c];
+        if (!m) continue;
+        int shift = 0;
+        while (!((m >> shift) & 1)) shift++;
+        uint32_t max = m >> shift;
+        out[c] = ((v & m) >> shift) * 255 / max;
+      }
+      rgba[i * 4] = (uint8_t)out[0];
+      rgba[i * 4 + 1] = (uint8_t)out[1];
+      rgba[i * 4 + 2] = (uint8_t)out[2];
+      rgba[i * 4 + 3] = (uint8_t)out[3];
+    }
+  }
+  *out_w = (int)w;
+  *out_h = (int)h;
+  return rgba;
+}
+
 HdTexture hd_texture_apply(uint32_t width, uint32_t height, uint32_t levels, int format, uint8_t *rgba,
                            const uint8_t *raw, uint32_t raw_bytes) {
   (void)levels;
@@ -239,19 +364,25 @@ HdTexture hd_texture_apply(uint32_t width, uint32_t height, uint32_t levels, int
     if (fread(data, 1, (size_t)size, file) != (size_t)size) { free(data); fclose(file); continue; }
     fclose(file);
     int pw = 0, ph = 0, comp = 0;
-    stbi_uc *decoded = stbi_load_from_memory(data, (int)size, &pw, &ph, &comp, 4);
+    uint8_t *decoded = 0;
+    if (ends_with(files[i].path, ".dds")) {
+      decoded = dds_decode(data, (size_t)size, &pw, &ph);
+    } else {
+      stbi_uc *png = stbi_load_from_memory(data, (int)size, &pw, &ph, &comp, 4);
+      decoded = png ? (uint8_t *)png : 0;
+    }
     free(data);
     if (!decoded || pw <= 0 || ph <= 0) {
-      if (decoded) stbi_image_free(decoded);
+      if (decoded) free(decoded);
       continue;
     }
     size_t needed = (size_t)pw * (size_t)ph * 4;
     uint8_t *grown = realloc(result_rgba, needed);
-    if (!grown) { stbi_image_free(decoded); continue; }
+    if (!grown) { free(decoded); continue; }
     result_rgba = grown;
     result_bytes = needed;
     memcpy(result_rgba, decoded, needed);
-    stbi_image_free(decoded);
+    free(decoded);
     if (log_on < 0) log_on = getenv("WII_RECOMP_TEXTURE_LOG") != 0;
     if (log_on) fprintf(stderr, "textures: replaced %ux%u with %s (%dx%d)\n", width, height, files[i].path, pw, ph);
     HdTexture hit = {(uint32_t)pw, (uint32_t)ph, 1, result_rgba};
