@@ -38,9 +38,9 @@ export WII_RECOMP_TEXTURE_LOG=1
 PIPE_PATH="$HERE/smoke/control"
 export WII_RECOMP_CONTROL="$PIPE_PATH"
 
-# The game gets a hard 600 s ceiling (SIGKILL 10 s later if it ignores SIGTERM); the script
+# The game gets a hard 1200 s ceiling (SIGKILL 10 s later if it ignores SIGTERM); the script
 # normally ends it earlier with the console's power button.
-timeout -k 10 600s bash -c 'cd play && exec ./wii-recomp "games/'"$ID"'.wrd"' > smoke/run.log 2>&1 &
+timeout -k 10 1200s bash -c 'cd play && exec ./wii-recomp "games/'"$ID"'.wrd"' > smoke/run.log 2>&1 &
 GAME_PID=$!
 
 # A placeholder with a valid Dolphin-style pack name: the HD loader counts it when the
@@ -107,10 +107,12 @@ mkdir -p play/mods/textures
   echo "press a" >&9
   sleep 4
   echo "shot $HERE/smoke/shot-21.ppm" >&9
-  # Mario is locked in on Select Character. The game fills the three CPU slots on its own,
-  # then opens the difficulty dialog whose default highlight is Back; A advances the picks
-  # (right + A picks OK on the dialog) and skips the VS screen and the sports' tips.
-  for step in $(seq 1 90); do
+  # Mario is locked in on Select Character. The game fills the three CPU slots on its own
+  # (each reveal animation runs in slow motion on the software renderer: about 90 s of real
+  # time for a CPU pick), then opens the difficulty dialog whose default highlight is Back;
+  # A advances the picks (right + A picks OK on the dialog) and skips the VS screen and the
+  # sports' tips. So keep it going for up to 8 minutes with a picture every 30 s.
+  for step in $(seq 1 240); do
     if [ $((step % 3)) -eq 0 ]; then
       echo "press right" >&9
     fi
@@ -129,20 +131,20 @@ mkdir -p play/mods/textures
   sleep 2
   echo "press a" >&9
   sleep 1
-  echo "shot $HERE/smoke/shot-28.ppm" >&9
+  echo "shot $HERE/smoke/shot-38.ppm" >&9
   sleep 1
   echo "shake" >&9
   sleep 1
-  echo "shot $HERE/smoke/shot-29.ppm" >&9
+  echo "shot $HERE/smoke/shot-39.ppm" >&9
   sleep 2
   echo "release right" >&9
   echo "stick 0.0 0.0" >&9
   echo "nunchuk stick 0.0 0.0" >&9
   echo "press a" >&9
   sleep 4
-  echo "shot $HERE/smoke/shot-30.ppm" >&9
+  echo "shot $HERE/smoke/shot-40.ppm" >&9
   sleep 5
-  echo "shot $HERE/smoke/shot-31.ppm" >&9
+  echo "shot $HERE/smoke/shot-41.ppm" >&9
   sleep 6
   # Done: the console's power button saves and closes the run cleanly.
   echo "power" >&9
