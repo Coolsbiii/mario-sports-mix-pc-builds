@@ -43,11 +43,32 @@ export WII_RECOMP_CONTROL="$PIPE_PATH"
 timeout -k 10 1200s bash -c 'cd play && exec ./wii-recomp "games/'"$ID"'.wrd"' > smoke/run.log 2>&1 &
 GAME_PID=$!
 
-# A placeholder with a valid Dolphin-style pack name: the HD loader counts it when the
-# first texture is decoded (the check below looks for that log line), proving the hook is
-# in the built runtime and reading the pack folder.
+# One real replacement for a texture the game draws at boot (the 640x480 safety screen,
+# tex1_640x480_d86101f099e1f243_4): a small solid magenta DDS under the Dolphin pack name.
+# The checks below look for the loader's scan line and its "replaced 640x480" line, which
+# proves the hash, name match, DDS decode and replacement work in the built game.
 mkdir -p play/mods/textures
-: > "play/mods/textures/tex1_128x128_0123456789abcdef_14.png"
+python3 - <<'PY'
+import pathlib, struct
+w, h = 160, 120
+header = bytearray(128)
+header[0:4] = b"DDS "
+struct.pack_into("<I", header, 4, 124)
+struct.pack_into("<I", header, 8, 0x100f)
+struct.pack_into("<I", header, 12, h)
+struct.pack_into("<I", header, 16, w)
+struct.pack_into("<I", header, 20, w * 4)
+struct.pack_into("<I", header, 76, 32)
+struct.pack_into("<I", header, 80, 0x41)
+struct.pack_into("<I", header, 88, 32)
+struct.pack_into("<I", header, 92, 0x000000ff)
+struct.pack_into("<I", header, 96, 0x0000ff00)
+struct.pack_into("<I", header, 100, 0x00ff0000)
+struct.pack_into("<I", header, 104, 0xff000000)
+struct.pack_into("<I", header, 108, 0x1000)
+pathlib.Path("play/mods/textures/tex1_640x480_d86101f099e1f243_4.dds").write_bytes(
+    bytes(header) + bytes((255, 0, 255, 255)) * (w * h))
+PY
 
 # Wait for the game to make its control pipe, then play it like a person at the keyboard:
 # A taps through the boot screens, the pointer onto Exhibition, A into the menus, and a
@@ -173,7 +194,7 @@ grep -aE '^(textures: game|textures: replaced)' smoke/run.log | sort -u > smoke/
 # These numbers are for the software Vulkan driver this headless test runs on, not a GPU.
 {
   grep -a '^fps ' smoke/run.log | awk '{ v=$2+0; s+=v; n++; if (n==1 || v<min) min=v; if (v>max) max=v } END { if (n) printf "frames per second (FPS_LOG, %d s): avg %.1f, min %.1f, max %.1f\n", n, s/n, min, max; else print "fps: no FPS_LOG lines in the log" }'
-  grep -a '^frame ' smoke/run.log | awk '{ print $2+0 }' | sort -n > smoke/frame-times.txt
+  grep -a '^frame ' smoke/run.log | awk '$2 ~ /^[0-9]+(\.[0-9]+)?$/ { print $2+0 }' | sort -n > smoke/frame-times.txt
   awk 'NR==1 { min=$1 } { a[NR]=$1; s+=$1 } END { if (NR) { p95=a[int(NR*0.95)]; if (p95=="") p95=a[NR]; printf "frame time (FRAME_LOG, %d frames): avg %.2f ms, p95 %.2f ms, max %.2f ms\n", NR, s/NR, p95, a[NR] } else print "frame time: no FRAME_LOG lines in the log" }' smoke/frame-times.txt
   printf 'slow frames over 20 ms: %s\n' "$(grep -ac '^slow frame ' smoke/run.log || true)"
 } | tee smoke/fps.txt
@@ -185,6 +206,7 @@ if grep -aqE "game panic|game fatal error" smoke/run.log; then
 fi
 grep -q '^frames per second' smoke/fps.txt || { echo "FAIL: no fps report was written"; exit 1; }
 grep -q 'textures: 1 replacement(s) in mods/textures' smoke/run.log || { echo "FAIL: the HD texture loader was not called"; exit 1; }
+grep -q 'textures: replaced 640x480 with mods/textures/tex1_640x480_d86101f099e1f243_4.dds (160x120)' smoke/run.log || { echo "FAIL: the HD replacement was not used"; exit 1; }
 SHOTS=$(ls smoke/shot-*.png 2>/dev/null | wc -l)
 echo "Screenshots written: $SHOTS"
 [ "$SHOTS" -gt 0 ]
