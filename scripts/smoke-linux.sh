@@ -191,6 +191,7 @@ done
 grep -aE '^(textures: game|textures: replaced)' smoke/run.log | sort -u > smoke/textures.txt || true
 # What the runtime couldn't do as the Wii's chip would (gaps.txt beside the program, and
 # its "unsupported" notes in the log): the leads for anything that looks wrong on screen.
+: > smoke/gaps.txt
 [ -f play/gaps.txt ] && cp play/gaps.txt smoke/gaps.txt || true
 grep -a '^unsupported' smoke/run.log | sort | uniq -c > smoke/unsupported.txt || true
 # Frame rate and frame times from the runtime's own logs: WII_RECOMP_FPS_LOG prints "fps N"
