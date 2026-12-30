@@ -55,7 +55,7 @@ GAME_PID=$!
   # before the runtime's REACH_X was cut to 177 (scripts/patch-runtime.py).
   sleep 2
   echo "pointer 0.66 -0.39" >&9
-  sleep 3
+  sleep 5
   echo "shot $HERE/smoke/shot-13.ppm" >&9
   sleep 2
   echo "press a" >&9
@@ -67,7 +67,7 @@ GAME_PID=$!
   echo "pointer 0.0 -0.36" >&9
   sleep 2
   echo "pointer -0.45 -0.36" >&9
-  sleep 3
+  sleep 5
   echo "shot $HERE/smoke/shot-15.ppm" >&9
   sleep 2
   echo "press a" >&9
@@ -76,7 +76,7 @@ GAME_PID=$!
   # Single Player matchup screen: pointer onto "2 on 2" (top right button), click A.
   sleep 2
   echo "pointer 0.48 -0.30" >&9
-  sleep 3
+  sleep 5
   echo "shot $HERE/smoke/shot-17.ppm" >&9
   sleep 2
   echo "press a" >&9
@@ -88,30 +88,34 @@ GAME_PID=$!
   echo "pointer 0.0 0.10" >&9
   sleep 2
   echo "pointer -0.42 0.10" >&9
-  sleep 3
+  sleep 5
   echo "shot $HERE/smoke/shot-20.ppm" >&9
   sleep 2
   echo "press a" >&9
   sleep 4
   echo "shot $HERE/smoke/shot-21.ppm" >&9
   # Mario is locked in on Select Character. The game fills the three CPU slots on its own,
-  # one card at a time (in game time, which crawls under software Vulkan), then opens the
-  # difficulty dialog whose default highlight is Back. Press A and keep shooting every 4 s.
-  for n in $(seq 22 54); do
+  # one card at a time (in game time, which crawls under software Vulkan when the runner is
+  # slow), then opens the difficulty dialog whose default highlight is Back. Press A every
+  # 4 s with a picture every 20 s, then move the highlight to OK (right + A) the same way
+  # through the VS screen and the sports' tips until the match is on screen.
+  for step in $(seq 1 50); do
     sleep 2
     echo "press a" >&9
     sleep 2
-    echo "shot $HERE/smoke/shot-$n.ppm" >&9
+    if [ $((step % 5)) -eq 0 ]; then
+      echo "shot $HERE/smoke/shot-$((21 + step / 5)).ppm" >&9
+    fi
   done
-  # Move the highlight to OK (right + A) and keep confirming through the VS screen and the
-  # sports' tips until the match is on screen.
-  for n in $(seq 55 84); do
+  for step in $(seq 1 50); do
     sleep 1
     echo "press right" >&9
     sleep 1
     echo "press a" >&9
     sleep 1
-    echo "shot $HERE/smoke/shot-$n.ppm" >&9
+    if [ $((step % 5)) -eq 0 ]; then
+      echo "shot $HERE/smoke/shot-$((31 + step / 5)).ppm" >&9
+    fi
   done
   # In the match: run with the stick, pass/shoot with A, shake the remote (for the gesture
   # actions), then stop — with a picture at each step and the frame log recording times.
@@ -121,20 +125,20 @@ GAME_PID=$!
   sleep 2
   echo "press a" >&9
   sleep 1
-  echo "shot $HERE/smoke/shot-85.ppm" >&9
+  echo "shot $HERE/smoke/shot-42.ppm" >&9
   sleep 1
   echo "shake" >&9
   sleep 1
-  echo "shot $HERE/smoke/shot-86.ppm" >&9
+  echo "shot $HERE/smoke/shot-43.ppm" >&9
   sleep 2
   echo "release right" >&9
   echo "stick 0.0 0.0" >&9
   echo "nunchuk stick 0.0 0.0" >&9
   echo "press a" >&9
   sleep 4
-  echo "shot $HERE/smoke/shot-87.ppm" >&9
+  echo "shot $HERE/smoke/shot-44.ppm" >&9
   sleep 5
-  echo "shot $HERE/smoke/shot-88.ppm" >&9
+  echo "shot $HERE/smoke/shot-45.ppm" >&9
   sleep 6
   # Done: the console's power button saves and closes the run cleanly.
   echo "power" >&9
