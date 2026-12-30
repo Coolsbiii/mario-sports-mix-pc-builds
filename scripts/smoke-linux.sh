@@ -30,11 +30,18 @@ export WII_RECOMP_FRAME_LOG=1
 PIPE_PATH="$HERE/smoke/control"
 export WII_RECOMP_CONTROL="$PIPE_PATH"
 
-# The game gets a hard 720 s ceiling (SIGKILL 10 s later if it ignores SIGTERM); the script
+# The game gets a hard 1200 s ceiling (SIGKILL 10 s later if it ignores SIGTERM); the script
 # normally ends it earlier with the console's power button. Software Vulkan runs the game
-# in slow motion on a slow runner, so the play script has room for the menu animations.
-timeout -k 10 720s bash -c 'cd play && exec ./wii-recomp "games/'"$ID"'.wrd"' > smoke/run.log 2>&1 &
+# in slow motion on a slow runner (its 60 Hz picture waits on the software renderer), so
+# the play script has room for the menu animations.
+timeout -k 10 1200s bash -c 'cd play && exec ./wii-recomp "games/'"$ID"'.wrd"' > smoke/run.log 2>&1 &
 GAME_PID=$!
+
+# A placeholder with a valid Dolphin-style pack name: the HD loader counts it when the
+# first texture is decoded (the check below looks for that log line), proving the hook is
+# in the built runtime and reading the pack folder.
+mkdir -p play/mods/textures
+: > "play/mods/textures/tex1_128x128_0123456789abcdef_14.png"
 
 # Wait for the game to make its control pipe, then play it like a person at the keyboard:
 # A taps through the boot screens, the pointer onto Exhibition, A into the menus, and a
@@ -95,29 +102,21 @@ GAME_PID=$!
   sleep 4
   echo "shot $HERE/smoke/shot-21.ppm" >&9
   # Mario is locked in on Select Character. The game fills the three CPU slots on its own,
-  # one card at a time (in game time, which crawls under software Vulkan when the runner is
-  # slow), then opens the difficulty dialog whose default highlight is Back. Press A every
-  # 4 s with a picture every 20 s, then move the highlight to OK (right + A) the same way
-  # through the VS screen and the sports' tips until the match is on screen.
-  for step in $(seq 1 50); do
-    sleep 2
-    echo "press a" >&9
-    sleep 2
-    if [ $((step % 5)) -eq 0 ]; then
-      echo "shot $HERE/smoke/shot-$((21 + step / 5)).ppm" >&9
-    fi
-  done
-  for step in $(seq 1 50); do
+  # then opens the difficulty dialog whose default highlight is Back; right + A advances the
+  # picks, picks OK on the dialog, and skips the VS screen and the sports' tips. On a slow
+  # software-rendered runner this takes many real minutes, so keep it going for up to 15
+  # minutes with a picture every minute; the match (if reached) is played through too.
+  for step in $(seq 1 300); do
     sleep 1
     echo "press right" >&9
     sleep 1
     echo "press a" >&9
     sleep 1
-    if [ $((step % 5)) -eq 0 ]; then
-      echo "shot $HERE/smoke/shot-$((31 + step / 5)).ppm" >&9
+    if [ $((step % 20)) -eq 0 ]; then
+      echo "shot $HERE/smoke/shot-$((21 + step / 20)).ppm" >&9
     fi
   done
-  # In the match: run with the stick, pass/shoot with A, shake the remote (for the gesture
+  # In the match: hold the stick right, pass/shoot with A, shake the remote (the gesture
   # actions), then stop — with a picture at each step and the frame log recording times.
   echo "hold right" >&9
   echo "stick 0.8 0.0" >&9
@@ -125,20 +124,20 @@ GAME_PID=$!
   sleep 2
   echo "press a" >&9
   sleep 1
-  echo "shot $HERE/smoke/shot-42.ppm" >&9
+  echo "shot $HERE/smoke/shot-37.ppm" >&9
   sleep 1
   echo "shake" >&9
   sleep 1
-  echo "shot $HERE/smoke/shot-43.ppm" >&9
+  echo "shot $HERE/smoke/shot-38.ppm" >&9
   sleep 2
   echo "release right" >&9
   echo "stick 0.0 0.0" >&9
   echo "nunchuk stick 0.0 0.0" >&9
   echo "press a" >&9
   sleep 4
-  echo "shot $HERE/smoke/shot-44.ppm" >&9
+  echo "shot $HERE/smoke/shot-39.ppm" >&9
   sleep 5
-  echo "shot $HERE/smoke/shot-45.ppm" >&9
+  echo "shot $HERE/smoke/shot-40.ppm" >&9
   sleep 6
   # Done: the console's power button saves and closes the run cleanly.
   echo "power" >&9
@@ -175,6 +174,7 @@ if grep -aqE "game panic|game fatal error" smoke/run.log; then
   exit 1
 fi
 grep -q '^frames per second' smoke/fps.txt || { echo "FAIL: no fps report was written"; exit 1; }
+grep -q 'textures: 1 replacement(s) in mods/textures' smoke/run.log || { echo "FAIL: the HD texture loader was not called"; exit 1; }
 SHOTS=$(ls smoke/shot-*.png 2>/dev/null | wc -l)
 echo "Screenshots written: $SHOTS"
 [ "$SHOTS" -gt 0 ]
