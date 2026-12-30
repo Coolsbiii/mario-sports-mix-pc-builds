@@ -34,6 +34,13 @@ scripts and is public so GitHub Actions runs free (the private repo's minutes ar
   `tex1_<w>x<h>_<hash>_<format>` and every replacement it made. Built from
   `runtime-extra/hd_textures.c` and `stb_image.h`, hooked into the runtime's gx_texture.c by
   `scripts/patch-runtime.py`; `saves.yml` tests the hash, DDS decode and replacement path.
+- **Frame rate**: the launcher's Frame rate setting (and `WII_RECOMP_FPS_LIMIT=30|60|0`
+  for hand runs: 60 is the game's own timing, 30 halves it, 0 unlocks it so the game's
+  frame loop runs as fast as the PC draws, audio and input left on their real-time
+  clocks). While the setting is on the window's title shows the fps and frame time in ms
+  each second. `vi.c`, `gx_fifo.c`, `gx_draw.c` and `window.c` are patched by
+  `scripts/patch-runtime.py`; the play test also boots 45 s unlocked and reports the
+  highest fps in `fps.txt`.
 - **Save backups, restore and slots**: the launcher (`Launch.bat` / `launch.sh`) has Save
   data rows: it lists the game's saves, backs them up with timestamps into
   `play/save-backups/`, restores any backup, and starts from a chosen backup or from a fresh

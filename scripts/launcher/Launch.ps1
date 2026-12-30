@@ -26,11 +26,20 @@ $pictures = @(
   @{ Label = '4x (sharpest)'; Value = '4' }
 )
 $attachments = @('none', 'nunchuk', 'classic')
+# Frame rate: the runtime's WII_RECOMP_FPS_LIMIT (vi.c). 60 is the game's own timing; 0
+# unlocks the frame rate so the game runs as fast as the PC draws, with the fps and frame
+# time shown in the window's title each second (gx_draw.c, window.c).
+$frameRates = @(
+  @{ Label = "60 fps (the game's own)"; Value = '60' },
+  @{ Label = '30 fps'; Value = '30' },
+  @{ Label = 'Unlimited (as fast as the PC draws)'; Value = '0' }
+)
 
 $settings = @{
   picture = '3/1'
   fullscreen = 'no'
   sound = 'yes'
+  framelimit = '60'
   player1 = 'nunchuk'
   player2 = 'nunchuk'
   player3 = 'nunchuk'
@@ -50,6 +59,7 @@ function Read-Config {
       'picture'    { if ($pictures.Value -contains $value) { $settings.picture = $value } }
       'fullscreen' { if ($value -in 'yes', 'no') { $settings.fullscreen = $value } }
       'sound'      { if ($value -in 'yes', 'no') { $settings.sound = $value } }
+      'framelimit' { if ($frameRates.Value -contains $value) { $settings.framelimit = $value } }
       'player1'    { if ($attachments -contains $value) { $settings.player1 = $value } }
       'player2'    { if ($attachments -contains $value) { $settings.player2 = $value } }
       'player3'    { if ($attachments -contains $value) { $settings.player3 = $value } }
@@ -64,7 +74,9 @@ function Save-Config {
     "# picture is a scale from 1 (the Wii's own) to 4: 1, 2, 5/2 or 3/1 (how this build was made).",
     "picture = $($settings.picture)",
     "fullscreen = $($settings.fullscreen)",
-    "sound = $($settings.sound)"
+    "sound = $($settings.sound)",
+    "# framelimit is WII_RECOMP_FPS_LIMIT: 60 (the game's own), 30, or 0 for unlimited.",
+    "framelimit = $($settings.framelimit)"
   )
   for ($p = 1; $p -le 4; $p++) { $lines += "player$p = $($settings["player$p"])" }
   [IO.File]::WriteAllLines($configPath, $lines)
@@ -118,6 +130,9 @@ function Start-Game {
   else { Remove-Item Env:\WII_RECOMP_FULLSCREEN -ErrorAction SilentlyContinue }
   if ($settings.sound -eq 'no') { $env:WII_RECOMP_MUTE = '1' }
   else { Remove-Item Env:\WII_RECOMP_MUTE -ErrorAction SilentlyContinue }
+  # The frame-rate cap and unlock (vi.c); with it set the window's title shows the fps
+  # and frame time each second (gx_draw.c, window.c).
+  $env:WII_RECOMP_FPS_LIMIT = $settings.framelimit
 
   Start-Process -FilePath $exe -ArgumentList "games\$($game.Name)" -WorkingDirectory $play
 }
@@ -178,6 +193,15 @@ $fullscreenBox.Text = 'Start full screen (F11 or Alt+Enter switches it in the ga
 $fullscreenBox.AutoSize = $true
 $fullscreenBox.Checked = ($settings.fullscreen -eq 'yes')
 
+$frameRateBox = New-Object System.Windows.Forms.ComboBox
+$frameRateBox.DropDownStyle = 'DropDownList'
+$frameRateBox.Width = 220
+foreach ($option in $frameRates) { [void]$frameRateBox.Items.Add($option.Label) }
+$frameRateBox.SelectedIndex = 0
+for ($i = 0; $i -lt $frameRates.Count; $i++) {
+  if ($frameRates[$i].Value -eq $settings.framelimit) { $frameRateBox.SelectedIndex = $i }
+}
+
 $soundBox = New-Object System.Windows.Forms.CheckBox
 $soundBox.Text = 'Sound (clear it to mute)'
 $soundBox.AutoSize = $true
@@ -189,6 +213,7 @@ Add-Row '' $soundBox
 for ($p = 1; $p -le 4; $p++) {
   Add-Row "Player $p's remote" (New-Choice $settings["player$p"] $attachments)
 }
+Add-Row 'Frame rate' $frameRateBox
 
 # Save data: pick what the next Play starts from (the current save, a backup to restore, or
 # a fresh Wii save) and back up on demand. Restoring or starting fresh always backs up and
@@ -263,6 +288,7 @@ $playButton.Add_Click({
     $settings.picture = $pictures[$pictureBox.SelectedIndex].Value
     $settings.fullscreen = if ($fullscreenBox.Checked) { 'yes' } else { 'no' }
     $settings.sound = if ($soundBox.Checked) { 'yes' } else { 'no' }
+    $settings.framelimit = $frameRates[$frameRateBox.SelectedIndex].Value
     # The combos were added in player order, one row each after the first three rows.
     for ($p = 1; $p -le 4; $p++) {
       $box = $grid.GetControlFromPosition(1, $p + 2)

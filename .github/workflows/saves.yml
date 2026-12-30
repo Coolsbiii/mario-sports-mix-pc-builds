@@ -10,6 +10,7 @@ on:
     paths:
       - '.github/workflows/saves.yml'
       - 'runtime-extra/hd_textures.c'
+      - 'scripts/patch-runtime.py'
       - 'scripts/Saves.ps1'
       - 'scripts/saves-cli.ps1'
       - 'scripts/saves.py'
@@ -28,7 +29,7 @@ jobs:
       - name: Syntax check the launcher and the tools
         run: |
           bash -n scripts/launcher/launch.sh
-          python3 -m py_compile scripts/saves.py
+          python3 -m py_compile scripts/saves.py scripts/patch-runtime.py
           cc -DHD_TEXTURES_TEST runtime-extra/hd_textures.c -o hdtest -lm
           ./hdtest > hdhashes.txt
           cat hdhashes.txt

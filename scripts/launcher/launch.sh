@@ -17,6 +17,7 @@ CONTROLLERS="$PLAY/controllers.ini"
 PICTURE=3/1
 FULLSCREEN=no
 SOUND=yes
+FRAMERATE=60
 SAVE_CHOICE=current
 ATTACH=(nunchuk nunchuk nunchuk nunchuk)  # players 1 to 4
 
@@ -24,6 +25,7 @@ trim() { local s=$1; s=${s#"${s%%[![:space:]]*}"}; s=${s%"${s##*[![:space:]]}"};
 
 valid_picture() { case "$1" in 1|2|5/2|3/1|4) return 0 ;; esac; return 1; }
 valid_yes_no() { [ "$1" = yes ] || [ "$1" = no ]; }
+valid_framerate() { case "$1" in 60|30|0) return 0 ;; esac; return 1; }
 valid_attachment() { case "$1" in none|nunchuk|classic) return 0 ;; esac; return 1; }
 
 # The labels the menu shows for each picture size: a scale the runtime accepts, from 1
@@ -31,11 +33,23 @@ valid_attachment() { case "$1" in none|nunchuk|classic) return 0 ;; esac; return
 PICTURE_VALUES=(1 2 5/2 3/1 4)
 PICTURE_NAMES=('Wii native (1x)' '2x' '2.5x' '3x (as built)' '4x (sharpest)')
 ATTACHMENTS=(none nunchuk classic)
+# Frame rate: the runtime's WII_RECOMP_FPS_LIMIT. 60 is the game's own timing; 0 unlocks
+# the frame rate so the game runs as fast as the PC draws (and shows fps in the title).
+FRAMERATE_VALUES=(60 30 0)
+FRAMERATE_NAMES=("60 fps (the game's own)" '30 fps' 'Unlimited (as fast as the PC draws)')
 
 picture_name() {
   local i
   for i in "${!PICTURE_VALUES[@]}"; do
     [ "${PICTURE_VALUES[$i]}" = "$1" ] && { printf '%s' "${PICTURE_NAMES[$i]}"; return 0; }
+  done
+  printf '%s' "$1"
+}
+
+framerate_name() {
+  local i
+  for i in "${!FRAMERATE_VALUES[@]}"; do
+    [ "${FRAMERATE_VALUES[$i]}" = "$1" ] && { printf '%s' "${FRAMERATE_NAMES[$i]}"; return 0; }
   done
   printf '%s' "$1"
 }
@@ -50,6 +64,7 @@ load_config() {
       picture)    valid_picture "$value" && PICTURE=$value ;;
       fullscreen) valid_yes_no "$value" && FULLSCREEN=$value ;;
       sound)      valid_yes_no "$value" && SOUND=$value ;;
+      framelimit) valid_framerate "$value" && FRAMERATE=$value ;;
       player1)    valid_attachment "$value" && ATTACH[0]=$value ;;
       player2)    valid_attachment "$value" && ATTACH[1]=$value ;;
       player3)    valid_attachment "$value" && ATTACH[2]=$value ;;
@@ -66,6 +81,8 @@ save_config() {
     echo "picture = $PICTURE"
     echo "fullscreen = $FULLSCREEN"
     echo "sound = $SOUND"
+    echo "# framelimit is WII_RECOMP_FPS_LIMIT: 60 (the game's own), 30, or 0 for unlimited."
+    echo "framelimit = $FRAMERATE"
     for p in 0 1 2 3; do echo "player$((p + 1)) = ${ATTACH[$p]}"; done
   } > "$tmp" && mv "$tmp" "$CONFIG"
 }
@@ -209,12 +226,13 @@ menu() {
     echo " 1) Picture size       $(picture_name "$PICTURE")"
     echo " 2) Start fullscreen   $FULLSCREEN"
     echo " 3) Sound              $SOUND"
-    echo " 4) Player 1's remote  ${ATTACH[0]}"
-    echo " 5) Player 2's remote  ${ATTACH[1]}"
-    echo " 6) Player 3's remote  ${ATTACH[2]}"
-    echo " 7) Player 4's remote  ${ATTACH[3]}"
-    echo " 8) Save data          start from: $SAVE_CHOICE"
-    echo " 9) Controls           keyboard, mouse and controller bindings"
+    echo " 4) Frame rate         $(framerate_name "$FRAMERATE")"
+    echo " 5) Player 1's remote  ${ATTACH[0]}"
+    echo " 6) Player 2's remote  ${ATTACH[1]}"
+    echo " 7) Player 3's remote  ${ATTACH[2]}"
+    echo " 8) Player 4's remote  ${ATTACH[3]}"
+    echo " 9) Save data          start from: $SAVE_CHOICE"
+    echo " 10) Controls          keyboard, mouse and controller bindings"
     echo " p) Play"
     echo " q) Quit"
     printf 'Choose: '
@@ -224,12 +242,13 @@ menu() {
       1) pick 'Picture size' "${PICTURE_NAMES[@]}" && PICTURE=${PICTURE_VALUES[$((REPLY - 1))]} ;;
       2) if [ "$FULLSCREEN" = yes ]; then FULLSCREEN=no; else FULLSCREEN=yes; fi ;;
       3) if [ "$SOUND" = yes ]; then SOUND=no; else SOUND=yes; fi ;;
-      4|5|6|7) change_attachment $((answer - 4)) ;;
-      8) saves_menu ;;
-      9) echo; controls_text; printf 'Press Enter to go back: '; read -r _ || true ;;
+      4) pick 'Frame rate' "${FRAMERATE_NAMES[@]}" && FRAMERATE=${FRAMERATE_VALUES[$((REPLY - 1))]} ;;
+      5|6|7|8) change_attachment $((answer - 5)) ;;
+      9) saves_menu ;;
+      10) echo; controls_text; printf 'Press Enter to go back: '; read -r _ || true ;;
       p|P|'') return 0 ;;
       q|Q) exit 0 ;;
-      *) echo "  p to play, q to quit, or a number from 1 to 9." ;;
+      *) echo "  p to play, q to quit, or a number from 1 to 10." ;;
     esac
   done
 }
@@ -258,7 +277,10 @@ GAME=$(ls "$PLAY"/games/*.wrd 2>/dev/null | head -1 || true)
 export WII_RECOMP_SCALE="$PICTURE"
 [ "$FULLSCREEN" = yes ] && export WII_RECOMP_FULLSCREEN=1
 [ "$SOUND" = no ] && export WII_RECOMP_MUTE=1
+# The frame-rate cap and unlock (vi.c), and with it the fps/frame-time readout in the
+# window's title (gx_draw.c, window.c).
+export WII_RECOMP_FPS_LIMIT="$FRAMERATE"
 export LD_LIBRARY_PATH="$PLAY/lib:${LD_LIBRARY_PATH:-}"
 
-echo "Starting Mario Sports Mix: $(picture_name "$PICTURE"), fullscreen $FULLSCREEN, sound $SOUND."
+echo "Starting Mario Sports Mix: $(picture_name "$PICTURE"), $(framerate_name "$FRAMERATE"), fullscreen $FULLSCREEN, sound $SOUND."
 exec ./wii-recomp "games/$(basename "$GAME")" "$@"
