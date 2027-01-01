@@ -741,7 +741,7 @@ $hero.Add_Paint({
   $g.DrawString('Native PC port - ready to play', $fSub, $soft, 26, 68)
   $g.DrawString($script:heroStatusText, $fStat, $cream, 26, 96)
   $g.DrawString($script:heroPadText, $fStat, $cream, 26, 112)
-  $g.DrawString('Settings save by themselves', $fNote, $dim, 650, 112)
+  $g.DrawString('Settings save on their own', $fNote, $dim, 650, 112)
   $white.Dispose()
   $soft.Dispose()
   $cream.Dispose()
@@ -764,7 +764,7 @@ $gfxSeg = New-Segmented $gfxCard 14 62 236 44 @('1x', '2x', '2.5x', '3x', '4x') 
   foreach ($p in $pictures) { if ($p.Value -eq $v) { $script:gfxDesc.Text = $p.Desc } }
   Save-Config
 }
-[void](New-Label $gfxCard 16 122 'Higher is sharper and heavier on the graphics card.' 8 $false $muted)
+[void](New-Label $gfxCard 16 122 'Sharper, and heavier on the graphics card.' 8 $false $muted)
 [void](New-Label $gfxCard 16 142 'The picture keeps the game''s own 4:3 shape.' 8 $false $muted)
 
 # Frame rate card
@@ -891,10 +891,10 @@ if (Get-Command Get-SaveBackups -ErrorAction SilentlyContinue) {
 
 # Controls teaser card
 $shortCard = New-Card $playPage 518 392 300 150 'Controls'
-[void](New-Label $shortCard 16 60 'Left click = A    Right click = B' 9.5 $true $textColor)
-[void](New-Label $shortCard 16 84 'W A S D move    E = A    Q = shake' 9.5 $true $textColor)
-[void](New-Label $shortCard 16 108 'Gamepad: right stick aims, R shakes' 8 $false $muted)
-$editControlsLink = New-FlatButton $shortCard 16 118 176 28 'Open the controls editor' 'accent'
+[void](New-Label $shortCard 16 54 'Left click = A    Right click = B' 9.5 $true $textColor)
+[void](New-Label $shortCard 16 76 'W A S D move    E = A    Q = shake' 9.5 $true $textColor)
+[void](New-Label $shortCard 16 98 'Gamepad: right stick aims, R shakes' 8 $false $muted)
+$editControlsLink = New-FlatButton $shortCard 16 116 176 28 'Open the controls editor' 'accent'
 $editControlsLink.Font = New-Font 8.5 $true
 $editControlsLink.Add_Click({ Show-Page 'controls' })
 
@@ -920,7 +920,7 @@ $p1AttachSeg = New-Segmented $playersCard 122 108 348 38 $attachLabels $attachVa
   Sync-AttachmentSegments
   Update-SelectionInfo
 }
-[void](New-Label $playersCard 16 154 'The remote type picks how a controller''s buttons map to the game - the full map is on the Controls page.' 8 $false $muted)
+[void](New-Label $playersCard 16 154 'The remote type sets how pad buttons map to the game - see the Controls page.' 8 $false $muted)
 $divider = New-Object System.Windows.Forms.Panel
 $divider.Location = New-Object System.Drawing.Point 16, 180
 $divider.Size = New-Object System.Drawing.Size 454, 1
@@ -933,14 +933,14 @@ $script:extraAttachSegs = @{}
 for ($p = 2; $p -le 4; $p++) {
   $rowY = 214 + ($p - 2) * 84
   [void](New-Label $playersCard 16 ($rowY + 6) "Player $p" 10.5 $true $textColor)
-  $onSeg = New-Segmented $playersCard 100 ($rowY) 136 36 @('Off', 'Gamepad') @('no', 'yes') $settings["player${p}pad"] {
+  $onSeg = New-Segmented $playersCard 96 ($rowY) 156 36 @('Off', 'Gamepad') @('no', 'yes') $settings["player${p}pad"] {
     param($v, $c)
     $settings["player$($c.Player)pad"] = $v
     Save-Config
     Update-Status
   } @{ Player = $p }
   $script:padOnSegs[$p] = $onSeg
-  $attSeg = New-Segmented $playersCard 246 ($rowY) 228 36 $attachLabels $attachValues $settings["player$p"] {
+  $attSeg = New-Segmented $playersCard 258 ($rowY) 216 36 $attachLabels $attachValues $settings["player$p"] {
     param($v, $c)
     $settings["player$($c.Player)"] = $v
     Save-Config
@@ -962,13 +962,15 @@ $refreshPads.Add_Click({ Refresh-Gamepads })
 
 $howCard = New-Card $ctlPage 498 320 320 266 'How to connect a controller' 'Xbox, PlayStation, Switch, or any USB / Bluetooth pad'
 $steps = @(
-  '1   Plug the controller in by USB, or pair it over Bluetooth.',
-  '2   Press a button on it once so Windows sees it.',
-  '3   Press "Check again" above - it should show up there.',
-  '4   Press PLAY. The first player that takes a gamepad gets it.'
+  '1   Plug it in by USB, or pair it over Bluetooth.',
+  '2   Press a button on it so Windows sees it.',
+  '3   Press "Check again" - it should show up there.',
+  '4   Press PLAY. The first gamepad to move plays as P1.'
 ) -join [Environment]::NewLine
-[void](New-Label $howCard 16 70 $steps 9 $false $textColor)
-[void](New-Label $howCard 16 162 'Buttons work by position, so every pad plays: the right-hand face button is always A. The Controls page draws your pad the way its buttons are labelled.' 8 $false $muted)
+$stepsLabel = New-Label $howCard 16 70 $steps 9 $false $textColor
+$stepsLabel.MaximumSize = New-Object System.Drawing.Size 286, 0
+$howLabel = New-Label $howCard 16 162 'Buttons work by position: the right-hand face button is always A. The Controls page draws your pad with its own button names.' 8 $false $muted
+$howLabel.MaximumSize = New-Object System.Drawing.Size 286, 0
 
 # ================================================================== CONTROLS page
 $cKey = $pagePanels['controls']
@@ -1278,7 +1280,7 @@ function Update-PadList {
   $script:padListPanel.Controls.Clear()
   if ($script:detected.Count -eq 0) {
     [void](New-Label $script:padListPanel 0 4 'No controller found' 10 $true $textColor)
-    [void](New-Label $script:padListPanel 0 30 "Plug one in (USB or Bluetooth), press a button on it, then 'Check again'." 8 $false $muted)
+    [void](New-Label $script:padListPanel 0 30 "Plug one in, press a button on it, then 'Check again'." 8 $false $muted)
     return
   }
   $y = 0
