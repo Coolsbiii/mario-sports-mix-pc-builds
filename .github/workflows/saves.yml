@@ -40,7 +40,7 @@ jobs:
           grep -qx 'hd textures: replace ok, no-match ok' hdhashes.txt
           pwsh -NoProfile -Command '
             $bad = 0
-            foreach ($file in @("scripts/launcher/Launch.ps1", "scripts/Saves.ps1", "scripts/saves-cli.ps1", "scripts/setup-windows.ps1")) {
+            foreach ($file in @("scripts/launcher/Launch.ps1", "scripts/launcher/test-launcher.ps1", "scripts/Saves.ps1", "scripts/saves-cli.ps1", "scripts/setup-windows.ps1")) {
               $tokens = $null
               $errors = $null
               [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path, [ref]$tokens, [ref]$errors)

@@ -120,6 +120,27 @@ jobs:
           MSYS2_ROOT: C:\msys64
         run: ./scripts/setup-windows.ps1 -Fetch
 
+      - name: "Check the launcher (Windows PowerShell 5.1)"
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/launcher/test-launcher.ps1
+
+      - name: Publish the launcher picture
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if (Test-Path build\launcher\launcher.png) {
+            gh release view playtest *> $null
+            if ($LASTEXITCODE -ne 0) { gh release create playtest --title "Play-test screenshots" --notes "Play-test shots and test outputs." *> $null }
+            for ($i = 0; $i -lt 3; $i++) {
+              gh release upload playtest build\launcher\launcher.png build\launcher\launcher-settings.png --clobber
+              if ($LASTEXITCODE -eq 0) { break }
+              Start-Sleep -Seconds 5
+            }
+          }
+          exit 0
+
       - name: Free runner disk space
         shell: pwsh
         run: |

@@ -141,16 +141,9 @@ while ($queue.Count) {
 Copy-Item "$runtime\games\$id.wrd" "$play\games\" -Force
 $playBat = @"
 @echo off
+rem Mario Sports Mix - opens the launcher: press the big PLAY button to start.
 cd /d "%~dp0"
-wii-recomp.exe "games\$id.wrd" %* > log.txt 2>&1
-if errorlevel 1 (
-  echo.
-  echo The game stopped. Output:
-  type log.txt
-  echo.
-  echo Copy the lines above when asking for help.
-  pause
-)
+call "%~dp0Launch.bat"
 "@
 Set-Content "$play\Play.bat" $playBat -Encoding ASCII
 
@@ -174,6 +167,6 @@ New-Item -ItemType Directory -Force "$play\mods\textures" | Out-Null
 Copy-Item "$here\runtime-extra\HD-TEXTURES.md" "$play\HD-TEXTURES.txt" -Force
 
 Write-Host ""
-Write-Host "Done. Start the game with $play\Play.bat"
-Write-Host "Settings (picture size, full screen, sound, each remote's attachment): $play\Launch.bat"
+Write-Host "Done. Double-click $play\Play.bat to play - it opens the launcher; press PLAY."
+Write-Host "Settings live in the launcher window (graphics quality, frame rate, full screen, sound, remotes, saves): $play\Launch.bat"
 Write-Host "Controls are written to play\controllers.ini on the first start (Enter = A, mouse = pointer)."

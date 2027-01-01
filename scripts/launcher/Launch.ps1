@@ -3,6 +3,9 @@
 # controller attachments are written into controllers.ini, so nothing is hand-edited.
 # The defaults work out of the box: 3x (how the build was made), windowed, sound on,
 # 60 fps (the game's own timing), a Nunchuk on every remote, mouse and keyboard on player 1.
+# -SelfTest [-Shot <png>] opens the window, saves a picture of it, prints what the window
+# shows and closes without starting the game (CI's launcher check uses this).
+param([switch]$SelfTest, [string]$Shot = '')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -517,5 +520,26 @@ $controlsButton.Add_Click({
 $form.AcceptButton = $playButton
 $form.CancelButton = $closeButton
 
-$form.Add_Shown({ $playButton.Focus() })
+$form.Add_Shown({
+  $playButton.Focus()
+  if ($SelfTest) {
+    # The picture and the summary are what the window really shows, after loading the
+    # settings file, so a test can tell a broken window or a missed setting from a good one.
+    try {
+      $form.Refresh()
+      $bmp = New-Object System.Drawing.Bitmap -ArgumentList $form.Width, $form.Height
+      $form.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle -ArgumentList 0, 0, $form.Width, $form.Height))
+      if ($Shot) { $bmp.Save($Shot, [System.Drawing.Imaging.ImageFormat]::Png) }
+      $bmp.Dispose()
+      $players = @()
+      foreach ($box in $script:playerBoxes) { $players += $attachValues[$box.SelectedIndex] }
+      Write-Output ("selftest: ok picture={0} framelimit={1} fullscreen={2} sound={3} players={4} size={5}x{6}" -f `
+        $pictures[$pictureBox.SelectedIndex].Value, $frameRates[$frameRateBox.SelectedIndex].Value, $fullscreenBox.Checked, $soundBox.Checked,
+        ($players -join ','), $form.Width, $form.Height)
+    } catch {
+      Write-Output ("selftest: fail " + $_.Exception.Message)
+    }
+    $form.Close()
+  }
+})
 $form.ShowDialog() | Out-Null

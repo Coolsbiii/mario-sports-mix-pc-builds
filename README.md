@@ -41,9 +41,11 @@ scripts and is public so GitHub Actions runs free (the private repo's minutes ar
   each second. `vi.c`, `gx_fifo.c`, `gx_draw.c` and `window.c` are patched by
   `scripts/patch-runtime.py`; the play test also boots 45 s unlocked and 25 s capped at
   30 fps, and reports each run's highest fps in `fps.txt` (the 30 fps cap must hold).
-- **First time?** Double-click `play\Launch.bat`, leave the settings alone and press the
-  green **PLAY** button: mouse and keyboard already work, and the main keys are printed in
-  the window (full list under **All controls...**).
+- **First time?** Double-click `play\Play.bat` (or `play\Launch.bat`): one window opens —
+  leave the settings alone and press the green **PLAY** button. Mouse and keyboard already
+  work, and the main keys are printed in the window (full list under **All controls...**).
+  The Windows job checks the launcher in real Windows PowerShell 5.1 and publishes a
+  picture of the window to `playtest` (`launcher.png`).
 - **Save backups, restore and slots**: the launcher (`Launch.bat` / `launch.sh`) has Save
   data rows: it lists the game's saves, backs them up with timestamps into
   `play/save-backups/`, restores any backup, and starts from a chosen backup or from a fresh
