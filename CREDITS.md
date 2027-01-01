@@ -22,6 +22,7 @@ endorsed by Nintendo.
 
 - Mario Sports Mix logo, character art (Mario hockey, Peach volleyball), cover art and
   character icon: Nintendo's official game artwork, shown in the launcher to identify the
-  game.
-- Controller pictures: official Xbox Series, PlayStation DualSense and Nintendo Switch Pro
-  Controller renders, shown beside the controller settings.
+  game (via the Super Mario Wiki gallery).
+- Controller pictures: official Xbox Series and PlayStation DualShock 4 controller
+  renders from PNGimg (https://pngimg.com, CC BY-NC 4.0), and Nintendo's official Switch
+  Pro Controller picture (via the Super Mario Wiki), shown beside the controller settings.
