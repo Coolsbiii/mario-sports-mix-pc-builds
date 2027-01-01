@@ -22,26 +22,21 @@ function Invoke-SelfTest([string]$name, [string]$ini) {
   $iniPath = Join-Path $stage 'launcher.ini'
   if ($ini) { Set-Content $iniPath $ini -Encoding ASCII } elseif (Test-Path $iniPath) { Remove-Item $iniPath -Force }
   $png = Join-Path $stage "$name.png"
-  $outFile = Join-Path $stage "$name.out"
-  $errFile = Join-Path $stage "$name.err"
-  $proc = Start-Process -FilePath $ps -NoNewWindow -PassThru `
-    -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$launcher`"", '-SelfTest', '-Shot', "`"$png`"") `
-    -RedirectStandardOutput $outFile -RedirectStandardError $errFile
-  if (-not $proc.WaitForExit(90000)) {
-    try { $proc.Kill() } catch { }
-    throw "launcher -SelfTest ($name) timed out after 90 s"
-  }
-  $lines = @()
-  if (Test-Path $outFile) { $lines += Get-Content $outFile }
-  if (Test-Path $errFile) { $lines += Get-Content $errFile }
-  $lines | ForEach-Object { Write-Host $_ }
-  if ($proc.ExitCode) { throw "launcher -SelfTest ($name) exited with code $($proc.ExitCode)" }
-  $ok = $lines | Where-Object { $_ -match 'selftest: ok' } | Select-Object -First 1
-  if (-not $ok) { throw "launcher -SelfTest ($name) did not say ok" }
+  $result = "$png.txt"
+  if (Test-Path $result) { Remove-Item $result -Force }
+  $log = @(& $ps -NoProfile -ExecutionPolicy Bypass -File $launcher -SelfTest -Shot $png 2>&1 | ForEach-Object { "$_" })
+  $code = $LASTEXITCODE
+  $log | ForEach-Object { Write-Host $_ }
+  if ($code) { throw "launcher -SelfTest ($name) exited with code $code" }
+  # The form writes its summary beside the picture as well as to the console.
+  $said = if (Test-Path $result) { (Get-Content -LiteralPath $result -Raw).Trim() } else { '' }
+  if (-not $said) { $said = ($log | Where-Object { $_ -match 'selftest:' } | Select-Object -First 1) }
+  Write-Host "result: $said"
+  if (-not $said -or $said -notmatch 'selftest: ok') { throw "launcher -SelfTest ($name) did not say ok: $said" }
   if (-not (Test-Path $png)) { throw "no picture at $png" }
   $length = (Get-Item $png).Length
   if ($length -lt 3000) { throw "picture too small ($name): $length bytes" }
-  return $ok
+  return $said
 }
 
 $defaults = Invoke-SelfTest 'launcher' ''

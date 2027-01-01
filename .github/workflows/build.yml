@@ -130,11 +130,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if (Test-Path build\launcher\launcher.png) {
+          $files = @()
+          foreach ($name in @('launcher.png', 'launcher-settings.png')) {
+            if (Test-Path "build\launcher\$name") { $files += "build\launcher\$name" }
+          }
+          if ($files.Count -gt 0) {
             gh release view playtest *> $null
             if ($LASTEXITCODE -ne 0) { gh release create playtest --title "Play-test screenshots" --notes "Play-test shots and test outputs." *> $null }
             for ($i = 0; $i -lt 3; $i++) {
-              gh release upload playtest build\launcher\launcher.png build\launcher\launcher-settings.png --clobber
+              gh release upload playtest @files --clobber
               if ($LASTEXITCODE -eq 0) { break }
               Start-Sleep -Seconds 5
             }

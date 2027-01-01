@@ -525,6 +525,8 @@ $form.Add_Shown({
   if ($SelfTest) {
     # The picture and the summary are what the window really shows, after loading the
     # settings file, so a test can tell a broken window or a missed setting from a good one.
+    # The summary goes to a file beside the picture too: output written in a form's event
+    # handler doesn't reach a redirected console reliably.
     try {
       $form.Refresh()
       $bmp = New-Object System.Drawing.Bitmap -ArgumentList $form.Width, $form.Height
@@ -533,11 +535,15 @@ $form.Add_Shown({
       $bmp.Dispose()
       $players = @()
       foreach ($box in $script:playerBoxes) { $players += $attachValues[$box.SelectedIndex] }
-      Write-Output ("selftest: ok picture={0} framelimit={1} fullscreen={2} sound={3} players={4} size={5}x{6}" -f `
+      $summary = "selftest: ok picture={0} framelimit={1} fullscreen={2} sound={3} players={4} size={5}x{6}" -f `
         $pictures[$pictureBox.SelectedIndex].Value, $frameRates[$frameRateBox.SelectedIndex].Value, $fullscreenBox.Checked, $soundBox.Checked,
-        ($players -join ','), $form.Width, $form.Height)
+        ($players -join ','), $form.Width, $form.Height
+      if ($Shot) { Set-Content -LiteralPath ($Shot + '.txt') -Value $summary -Encoding ASCII }
+      Write-Output $summary
     } catch {
-      Write-Output ("selftest: fail " + $_.Exception.Message)
+      $failure = "selftest: fail " + $_.Exception.Message
+      if ($Shot) { Set-Content -LiteralPath ($Shot + '.txt') -Value $failure -Encoding ASCII }
+      Write-Output $failure
     }
     $form.Close()
   }
