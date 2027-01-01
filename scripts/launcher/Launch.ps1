@@ -1112,7 +1112,7 @@ $steps = @(
   '1   Plug it in by USB, or pair it over Bluetooth.',
   '2   Press a button on it so Windows sees it.',
   '3   Press "Check again" - it should show up there.',
-  '4   Press PLAY. The first gamepad to move plays as P1.'
+  '4   Press PLAY - the first pad to move is P1.'
 ) -join [Environment]::NewLine
 $stepsLabel = New-Label $howCard 16 70 $steps 9 $false $textColor
 $stepsLabel.MaximumSize = New-Object System.Drawing.Size 286, 0
@@ -1366,7 +1366,27 @@ $script:padDiagram.Size = New-Object System.Drawing.Size 368, 172
 $script:padDiagram.BackColor = $panelColor
 $script:padDiagram.Add_Paint({
   param($s, $e)
-  Draw-Gamepad $e.Graphics $s.Width $s.Height (Get-EffectiveFamily)
+  $g = $e.Graphics
+  $family = Get-EffectiveFamily
+  $artName = ''
+  if ($family -eq 'xbox') { $artName = 'pad-xbox.png' }
+  elseif ($family -eq 'playstation') { $artName = 'pad-playstation.png' }
+  elseif ($family -eq 'switch') { $artName = 'pad-switch.png' }
+  if ($artName -and (Get-Art $artName)) {
+    # The official controller picture on the same light product tile as the Controllers page.
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $gp = New-RoundPath 0 0 ([single]$s.Width) ([single]$s.Height) 12
+    $tile = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(238, 241, 247))
+    $g.FillPath($tile, $gp)
+    $tile.Dispose()
+    $state = $g.Save()
+    $g.SetClip($gp)
+    $null = Draw-Art $g $artName 12 8 ([int]($s.Width - 24)) ([int]($s.Height - 16))
+    $g.Restore($state)
+    $gp.Dispose()
+  } else {
+    Draw-Gamepad $g $s.Width $s.Height $family
+  }
 })
 $padCard2.Controls.Add($script:padDiagram)
 $script:padLegend = New-Object System.Windows.Forms.Panel
