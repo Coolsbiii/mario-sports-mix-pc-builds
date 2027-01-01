@@ -42,16 +42,17 @@ scripts and is public so GitHub Actions runs free (the private repo's minutes ar
   `scripts/patch-runtime.py`; the play test also boots 45 s unlocked and 25 s capped at
   30 fps, and reports each run's highest fps in `fps.txt` (the 30 fps cap must hold).
 - **First time?** Double-click `play\Play.bat` (or `play\Launch.bat`): one dark window
-  opens with the big **PLAY** button, a **Controllers** page and a **Controls** page.
-  Mouse and keyboard already work. On **Controllers** pick what drives each player
-  (keyboard + mouse, gamepad, or both), the Wii remote type, and check which pads Windows
-  sees; on **Controls** every game button is listed with its key: press **Change** and
-  the next key pressed becomes the binding (Esc cancels, Del clears it), and the gamepad
-  drawing shows the layout for the chosen remote type and pad family (Xbox, PlayStation,
-  Switch or auto-detected) - pad buttons map by position, so every controller works.
-  The Windows job checks the launcher in real Windows PowerShell 5.1 and publishes
-  pictures of every page to `playtest` (`launcher.png`, `launcher-settings.png`,
-  `launcher-controllers.png`, `launcher-controls.png`).
+  opens with Nintendo's own Mario Sports Mix logo, key art and cover, the big **PLAY**
+  button, a **Controllers** page and a **Controls** page. Mouse and keyboard already work.
+  On **Controllers** pick what drives each player (keyboard + mouse, gamepad, or both),
+  the Wii remote type, and check which pads Windows sees (official pictures of the Xbox,
+  PlayStation and Switch pads sit on the page); on **Controls** every game button is
+  listed with its key: press **Change** and the next key pressed becomes the binding (Esc
+  cancels, Del clears it), and the gamepad drawing shows the layout for the chosen remote
+  type and pad family (Xbox, PlayStation, Switch or auto-detected) - pad buttons map by
+  position, so every controller works. The Windows job checks the launcher in real Windows
+  PowerShell 5.1 and publishes pictures of every page to `playtest` (`launcher.png`,
+  `launcher-settings.png`, `launcher-controllers.png`, `launcher-controls.png`).
 - **Save backups, restore and slots**: the launcher (`Launch.bat` / `launch.sh`) has Save
   data rows: it lists the game's saves, backs them up with timestamps into
   `play/save-backups/`, restores any backup, and starts from a chosen backup or from a fresh

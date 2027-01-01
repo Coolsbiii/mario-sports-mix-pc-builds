@@ -14,6 +14,7 @@ if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item "$here\scripts\launcher\Launch.ps1" $stage
 Copy-Item "$here\scripts\launcher\Launch.bat" $stage
+Copy-Item "$here\scripts\launcher\assets" (Join-Path $stage 'assets') -Recurse
 Copy-Item "$here\scripts\Saves.ps1" $stage
 Copy-Item "$here\scripts\controllers.ini" (Join-Path $stage 'controllers.ini')
 
@@ -52,6 +53,7 @@ if ($defaults -notmatch 'picture=3/1 framelimit=60 fullscreen=False sound=True p
 if ($defaults -notmatch 'p1source=both') { throw "default player 1 source not as built: $defaults" }
 if ($defaults -notmatch 'p2on=yes,yes,yes') { throw "default players 2-4 not as built: $defaults" }
 if ($defaults -notmatch 'keys=29') { throw "default key count not as built: $defaults" }
+if ($defaults -notmatch 'art=8') { throw "official art not loaded: $defaults" }
 
 $ini = @(
   'picture = 4',

@@ -159,6 +159,8 @@ pause
 Set-Content "$play\Play (debug).bat" $debugBat -Encoding ASCII
 Copy-Item "$here\scripts\launcher\Launch.ps1" "$play\Launch.ps1" -Force
 Copy-Item "$here\scripts\launcher\Launch.bat" "$play\Launch.bat" -Force
+New-Item -ItemType Directory -Force "$play\assets" | Out-Null
+Copy-Item "$here\scripts\launcher\assets\*" "$play\assets" -Force
 Copy-Item "$here\scripts\controllers.ini" "$play\controllers.ini" -Force
 Copy-Item "$here\scripts\Saves.ps1" "$play\Saves.ps1" -Force
 Copy-Item "$here\scripts\saves-cli.ps1" "$play\saves-cli.ps1" -Force

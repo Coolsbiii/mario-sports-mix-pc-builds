@@ -17,3 +17,11 @@ This port stands on other people's work:
 
 Mario Sports Mix is a trademark of Nintendo. This project is not affiliated with or
 endorsed by Nintendo.
+
+## Launcher art
+
+- Mario Sports Mix logo, character art (Mario hockey, Peach volleyball), cover art and
+  character icon: Nintendo's official game artwork, shown in the launcher to identify the
+  game.
+- Controller pictures: official Xbox Series, PlayStation DualSense and Nintendo Switch Pro
+  Controller renders, shown beside the controller settings.

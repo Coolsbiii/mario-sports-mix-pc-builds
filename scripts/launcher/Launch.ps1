@@ -428,6 +428,133 @@ function Set-Round($ctrl, [int]$radius) {
   $gp.Dispose()
 }
 
+# ------------------------------------------------------------------ official art
+
+# Nintendo's own Mario Sports Mix logo, cover, character art and official controller
+# renders ride beside the launcher in assets\. A missing or unreadable file just leaves
+# that one picture out, so the window still opens from an older copy without them.
+$artDir = Join-Path $play 'assets'
+$script:art = @{}
+$artNames = @('msm-logo.png', 'msm-mario.png', 'msm-peach.png', 'msm-boxart.png', 'msm-icon.png',
+  'pad-xbox.png', 'pad-playstation.png', 'pad-switch.png')
+
+function Load-Art {
+  foreach ($name in $artNames) {
+    $img = $null
+    $path = Join-Path $artDir $name
+    if (Test-Path -LiteralPath $path) {
+      try { $img = [System.Drawing.Image]::FromFile($path) } catch { $img = $null }
+    }
+    $script:art[$name] = $img
+  }
+}
+
+function Get-Art([string]$name) {
+  if ($script:art.ContainsKey($name)) { return $script:art[$name] }
+  return $null
+}
+
+# The box an image fills inside a frame without stretching it, or $null when the art
+# didn't come with this copy of the launcher.
+function Get-ArtFit([string]$name, [int]$x, [int]$y, [int]$w, [int]$h) {
+  $img = Get-Art $name
+  if (-not $img -or $img.Width -le 0 -or $img.Height -le 0) { return $null }
+  $scale = [Math]::Min($w / $img.Width, $h / $img.Height)
+  $dw = [int]($img.Width * $scale)
+  $dh = [int]($img.Height * $scale)
+  if ($dw -lt 1 -or $dh -lt 1) { return $null }
+  return @{
+    Image = $img
+    X = $x + [int](($w - $dw) / 2)
+    Y = $y + [int](($h - $dh) / 2)
+    W = $dw
+    H = $dh
+  }
+}
+
+function Draw-Art($g, [string]$name, [int]$x, [int]$y, [int]$w, [int]$h) {
+  $fit = Get-ArtFit $name $x $y $w $h
+  if (-not $fit) { return $false }
+  $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+  $rect = New-Object System.Drawing.Rectangle $fit.X, $fit.Y, $fit.W, $fit.H
+  $g.DrawImage($fit.Image, $rect)
+  return $true
+}
+
+function Draw-ArtRounded($g, [string]$name, [int]$x, [int]$y, [int]$w, [int]$h, [int]$radius) {
+  $fit = Get-ArtFit $name $x $y $w $h
+  if (-not $fit) { return $false }
+  $gp = New-RoundPath ([single]$fit.X) ([single]$fit.Y) ([single]$fit.W) ([single]$fit.H) ([single]$radius)
+  $state = $g.Save()
+  $g.SetClip($gp)
+  $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+  $rect = New-Object System.Drawing.Rectangle $fit.X, $fit.Y, $fit.W, $fit.H
+  $g.DrawImage($fit.Image, $rect)
+  $g.Restore($state)
+  $gp.Dispose()
+  return $true
+}
+
+# A framed picture panel: the cover art in the sidebar, or an official controller tile.
+function New-ArtPanel($parent, [int]$x, [int]$y, [int]$w, [int]$h, [string]$name, [int]$radius = 10) {
+  $p = New-Object System.Windows.Forms.Panel
+  $p.Location = New-Object System.Drawing.Point $x, $y
+  $p.Size = New-Object System.Drawing.Size $w, $h
+  $p.BackColor = $parent.BackColor
+  $p.Tag = @{ Name = $name; Radius = $radius }
+  $p.Add_Paint({
+    param($s, $e)
+    $g = $e.Graphics
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    if (Draw-ArtRounded $g ([string]$s.Tag.Name) 0 0 $s.Width $s.Height ([int]$s.Tag.Radius)) {
+      $edge = New-RoundPath ([single]0.5) ([single]0.5) ([single]($s.Width - 1.5)) ([single]($s.Height - 1.5)) ([single]$s.Tag.Radius)
+      $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(70, 255, 255, 255)), 1
+      $g.DrawPath($pen, $edge)
+      $pen.Dispose()
+      $edge.Dispose()
+    }
+  })
+  $parent.Controls.Add($p)
+  return $p
+}
+
+# An official controller on a light product tile, with its family name underneath.
+function New-OfficialPadTile($parent, [int]$x, [int]$y, [int]$w, [string]$name, [string]$caption) {
+  $tileH = 72
+  $p = New-Object System.Windows.Forms.Panel
+  $p.Location = New-Object System.Drawing.Point $x, $y
+  $p.Size = New-Object System.Drawing.Size $w, $tileH
+  $p.BackColor = $parent.BackColor
+  $p.Tag = @{ Name = $name; Caption = $caption }
+  $p.Add_Paint({
+    param($s, $e)
+    $g = $e.Graphics
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $gp = New-RoundPath 0 0 ([single]$s.Width) ([single]54) 10
+    $light = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(238, 241, 247))
+    $g.FillPath($light, $gp)
+    $light.Dispose()
+    $state = $g.Save()
+    $g.SetClip($gp)
+    $null = Draw-Art $g ([string]$s.Tag.Name) 4 3 ([int]($s.Width - 8)) 48
+    $g.Restore($state)
+    $gp.Dispose()
+    $f = New-Font 7.5 $true
+    $sf = New-Object System.Drawing.StringFormat
+    $sf.Alignment = 'Center'
+    $sf.LineAlignment = 'Center'
+    $br = New-Object System.Drawing.SolidBrush $muted
+    $g.DrawString([string]$s.Tag.Caption, $f, $br, (New-Object System.Drawing.RectangleF 0, 56, $s.Width, 15), $sf)
+    $br.Dispose()
+    $sf.Dispose()
+    $f.Dispose()
+  })
+  $parent.Controls.Add($p)
+  return $p
+}
+
+Load-Art
+
 function New-Label($parent, [int]$x, [int]$y, [string]$text, [double]$size = 10, [bool]$bold = $false, $color = $null, [bool]$display = $false) {
   $lbl = New-Object System.Windows.Forms.Label
   $lbl.Text = $text
@@ -602,6 +729,11 @@ $form.FormBorderStyle = 'FixedSingle'
 $form.MaximizeBox = $false
 $form.BackColor = $ink
 $form.Font = New-Font 10
+# The game's own Mario icon as the window and taskbar icon when the art came with us.
+try {
+  $iconArt = Get-Art 'msm-icon.png'
+  if ($iconArt) { $form.Icon = [System.Drawing.Icon]::FromHandle($iconArt.GetHicon()) }
+} catch {}
 $form.KeyPreview = $true
 $tips = New-Object System.Windows.Forms.ToolTip
 $tips.AutoPopDelay = 9000
@@ -620,15 +752,17 @@ $sidebar.Add_Paint({
   $g.FillPath($brush, $gp)
   $brush.Dispose()
   $gp.Dispose()
-  $f = New-Font 15 $true $true
-  $sf = New-Object System.Drawing.StringFormat
-  $sf.Alignment = 'Center'
-  $sf.LineAlignment = 'Center'
-  $tf = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::White)
-  $g.DrawString('M', $f, $tf, (New-Object System.Drawing.RectangleF 18, 22, 40, 40), $sf)
-  $tf.Dispose()
-  $sf.Dispose()
-  $f.Dispose()
+  if (-not (Draw-Art $g 'msm-icon.png' 22 26 32 32)) {
+    $f = New-Font 15 $true $true
+    $sf = New-Object System.Drawing.StringFormat
+    $sf.Alignment = 'Center'
+    $sf.LineAlignment = 'Center'
+    $tf = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::White)
+    $g.DrawString('M', $f, $tf, (New-Object System.Drawing.RectangleF 18, 22, 40, 40), $sf)
+    $tf.Dispose()
+    $sf.Dispose()
+    $f.Dispose()
+  }
   $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(30, 36, 50)), 1
   $g.DrawLine($pen, 20, 566, 150, 566)
   $pen.Dispose()
@@ -665,6 +799,8 @@ foreach ($item in $navItems) {
 }
 [void](New-Label $sidebar 20 578 'Settings save by themselves.' 8 $false ([System.Drawing.Color]::FromArgb(110, 122, 142)))
 [void](New-Label $sidebar 20 594 'Native PC port' 8 $true ([System.Drawing.Color]::FromArgb(110, 122, 142)))
+# Nintendo's own cover, the game's face in the rail.
+[void](New-ArtPanel $sidebar 16 292 138 196 'msm-boxart.png' 12)
 
 # ----- bottom bar
 $bottom = New-Object System.Windows.Forms.Panel
@@ -726,26 +862,37 @@ $hero.Add_Paint({
   $ring = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(34, 255, 200, 90)), 22
   $g.DrawEllipse($ring, ($s.Width - 320), -230, 560, 560)
   $ring.Dispose()
-  $bar = New-Object System.Drawing.SolidBrush $gold
-  $g.FillRectangle($bar, 24, 148, 52, 4)
-  $bar.Dispose()
   $fTitle = New-Font 27 $true $true
-  $fSub = New-Font 11
-  $fStat = New-Font 9 $true
+  $fSub = New-Font 9.5
+  $fStat = New-Font 8.5 $true
   $fNote = New-Font 8
   $white = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::White)
   $soft = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 226, 226))
   $cream = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 236, 196))
   $dim = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 224, 224))
-  $g.DrawString('MARIO SPORTS MIX', $fTitle, $white, 24, 12)
-  $g.DrawString('Native PC port - ready to play', $fSub, $soft, 26, 68)
-  $g.DrawString($script:heroStatusText, $fStat, $cream, 26, 96)
-  $g.DrawString($script:heroPadText, $fStat, $cream, 26, 112)
+  $goldBar = New-Object System.Drawing.SolidBrush $gold
+  if (Draw-Art $g 'msm-logo.png' 24 4 234 92) {
+    # The official logo takes the title's place; the lines sit under it.
+    $g.DrawString('Native PC port - ready to play', $fSub, $soft, 26, 98)
+    $g.DrawString($script:heroStatusText, $fStat, $cream, 26, 117)
+    $g.DrawString($script:heroPadText, $fStat, $cream, 26, 132)
+    $g.FillRectangle($goldBar, 24, 152, 48, 3)
+  } else {
+    $g.FillRectangle($goldBar, 24, 148, 52, 4)
+    $g.DrawString('MARIO SPORTS MIX', $fTitle, $white, 24, 12)
+    $g.DrawString('Native PC port - ready to play', $fSub, $soft, 26, 68)
+    $g.DrawString($script:heroStatusText, $fStat, $cream, 26, 96)
+    $g.DrawString($script:heroPadText, $fStat, $cream, 26, 112)
+  }
+  # Official character art between the status lines and PLAY.
+  $null = Draw-Art $g 'msm-peach.png' 350 12 100 148
+  $null = Draw-Art $g 'msm-mario.png' 430 8 190 152
   $g.DrawString('Settings save on their own', $fNote, $dim, 650, 112)
   $white.Dispose()
   $soft.Dispose()
   $cream.Dispose()
   $dim.Dispose()
+  $goldBar.Dispose()
   $fTitle.Dispose()
   $fSub.Dispose()
   $fStat.Dispose()
@@ -969,8 +1116,12 @@ $steps = @(
 ) -join [Environment]::NewLine
 $stepsLabel = New-Label $howCard 16 70 $steps 9 $false $textColor
 $stepsLabel.MaximumSize = New-Object System.Drawing.Size 286, 0
-$howLabel = New-Label $howCard 16 162 'Buttons work by position: the right-hand face button is always A. The Controls page draws your pad with its own button names.' 8 $false $muted
+$howLabel = New-Label $howCard 16 146 'Buttons work by position: the right-hand face button is always A.' 8 $false $muted
 $howLabel.MaximumSize = New-Object System.Drawing.Size 286, 0
+# Official pictures of the three pad families, so it is clear what plugs in where.
+[void](New-OfficialPadTile $howCard 16 182 88 'pad-xbox.png' 'Xbox')
+[void](New-OfficialPadTile $howCard 116 182 88 'pad-playstation.png' 'PlayStation')
+[void](New-OfficialPadTile $howCard 216 182 88 'pad-switch.png' 'Switch')
 
 # ================================================================== CONTROLS page
 $cKey = $pagePanels['controls']
@@ -1438,10 +1589,11 @@ $form.Add_Shown({
       $players = @()
       for ($p = 1; $p -le 4; $p++) { $players += $settings["player$p"] }
       $familyShown = Get-EffectiveFamily
-      $summary = "selftest: ok picture={0} framelimit={1} fullscreen={2} sound={3} players={4} size={5}x{6} p1source={7} p2on={8},{9},{10} padfamily={11} keys={12} key_a={13} page={14}" -f `
+      $summary = "selftest: ok picture={0} framelimit={1} fullscreen={2} sound={3} players={4} size={5}x{6} p1source={7} p2on={8},{9},{10} padfamily={11} keys={12} key_a={13} page={14} art={15}" -f `
         $settings.picture, $settings.framelimit, ($settings.fullscreen -eq 'yes'), ($settings.sound -eq 'yes'),
         ($players -join ','), $form.Width, $form.Height, $settings.player1source, $settings.player2pad, $settings.player3pad,
-        $settings.player4pad, $familyShown, $keyDefs.Count, (Get-KeysFor 'a'), $Page
+        $settings.player4pad, $familyShown, $keyDefs.Count, (Get-KeysFor 'a'), $Page,
+        @($artNames | Where-Object { $script:art[$_] }).Count
       if ($Shot) { Set-Content -LiteralPath ($Shot + '.txt') -Value $summary -Encoding ASCII }
       Write-Output $summary
     } catch {
