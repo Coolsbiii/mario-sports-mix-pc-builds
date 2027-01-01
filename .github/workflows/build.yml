@@ -131,7 +131,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $files = @()
-          foreach ($name in @('launcher.png', 'launcher-settings.png')) {
+          foreach ($name in @('launcher.png', 'launcher-settings.png', 'launcher-controllers.png', 'launcher-controls.png')) {
             if (Test-Path "build\launcher\$name") { $files += "build\launcher\$name" }
           }
           if ($files.Count -gt 0) {

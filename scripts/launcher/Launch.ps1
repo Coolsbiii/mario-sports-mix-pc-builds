@@ -1,11 +1,13 @@
-# Mario Sports Mix launcher: one clear window with a big PLAY button, then the game with
-# the chosen settings. The settings are kept in launcher.ini beside this script; the
-# controller attachments are written into controllers.ini, so nothing is hand-edited.
+# Mario Sports Mix launcher: one dark, friendly window with a big PLAY button, pages for
+# controllers and an editor for every key binding, then the game with the chosen settings.
+# Settings live in launcher.ini beside this script; controller attachments, sources and key
+# bindings are written into controllers.ini, so nothing is hand-edited.
 # The defaults work out of the box: 3x (how the build was made), windowed, sound on,
 # 60 fps (the game's own timing), a Nunchuk on every remote, mouse and keyboard on player 1.
-# -SelfTest [-Shot <png>] opens the window, saves a picture of it, prints what the window
-# shows and closes without starting the game (CI's launcher check uses this).
-param([switch]$SelfTest, [string]$Shot = '')
+#   -SelfTest [-Shot <png>] [-Page play|controllers|controls] [-KeyEdit <control>=<key>]
+# opens the window, saves a picture of it, prints what the window shows and closes without
+# starting the game (CI's launcher check uses this).
+param([switch]$SelfTest, [string]$Shot = '', [string]$Page = 'play', [string]$KeyEdit = '')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -19,26 +21,91 @@ $controllersPath = Join-Path $play 'controllers.ini'
 $savesScript = Join-Path $play 'Saves.ps1'
 if (Test-Path -LiteralPath $savesScript) { . $savesScript }
 
+# ------------------------------------------------------------------ option tables
+
 # Graphics quality: a scale the runtime accepts, from 1 (the Wii's own) to 4, or a
 # fraction such as 5/2 (gx_draw.c's WII_RECOMP_SCALE). The labels say what they mean.
 $pictures = @(
-  @{ Label = '4x - sharpest (needs a fast GPU)'; Value = '4' },
-  @{ Label = '3x - recommended (as built)'; Value = '3/1' },
-  @{ Label = '2.5x - lighter'; Value = '5/2' },
-  @{ Label = '2x - fast'; Value = '2' },
-  @{ Label = '1x - Wii size (fastest)'; Value = '1' }
+  @{ Label = '1x'; Value = '1'; Desc = 'Wii size - fastest' },
+  @{ Label = '2x'; Value = '2'; Desc = 'Fast, a little sharper' },
+  @{ Label = '2.5x'; Value = '5/2'; Desc = 'Lighter than 3x' },
+  @{ Label = '3x'; Value = '3/1'; Desc = 'Recommended - as built' },
+  @{ Label = '4x'; Value = '4'; Desc = 'Sharper - needs a fast graphics card' }
 )
 # Frame rate: the runtime's WII_RECOMP_FPS_LIMIT (vi.c). 60 is the game's own timing; 0
 # unlocks the frame rate so the game runs as fast as the PC draws, with the fps and frame
 # time shown in the window's title each second (gx_draw.c, window.c).
 $frameRates = @(
-  @{ Label = '60 fps - normal (smooth)'; Value = '60' },
-  @{ Label = '30 fps - power saver'; Value = '30' },
-  @{ Label = 'Unlimited - max speed'; Value = '0' }
+  @{ Label = '60'; Value = '60'; Desc = 'Normal - smooth, the game''s own timing' },
+  @{ Label = '30'; Value = '30'; Desc = 'Power saver - half the frames' },
+  @{ Label = 'Unlimited'; Value = '0'; Desc = 'As fast as the PC can draw; fps in the title' }
 )
 # Each player's remote: the attachment written into controllers.ini, and its plain name.
 $attachValues = @('nunchuk', 'none', 'classic')
-$attachLabels = @('Wii Remote + Nunchuk', 'Wii Remote only', 'Classic Controller')
+$attachLabels = @('Nunchuk', 'Wii Remote', 'Classic')
+
+# The keyboard controls the runtime knows (recomp/runtime/controllers.c), in the order the
+# controls page lists them, with the shipped defaults and what each one does in the game.
+$keyDefs = @(
+  @{ Name = 'a'; Label = 'A'; Group = 'Buttons'; Desc = 'Confirm, pass, shoot' },
+  @{ Name = 'b'; Label = 'B'; Group = 'Buttons'; Desc = 'Cancel, back' },
+  @{ Name = 'one'; Label = '1'; Group = 'Buttons'; Desc = 'Button 1' },
+  @{ Name = 'two'; Label = '2'; Group = 'Buttons'; Desc = 'Button 2' },
+  @{ Name = 'shake'; Label = 'Shake'; Group = 'Buttons'; Desc = 'Super shot, recover balance' },
+  @{ Name = 'l'; Label = 'L'; Group = 'Buttons'; Desc = 'Classic L' },
+  @{ Name = 'r'; Label = 'R'; Group = 'Buttons'; Desc = 'Classic R' },
+  @{ Name = 'zl'; Label = 'ZL'; Group = 'Buttons'; Desc = 'Classic ZL' },
+  @{ Name = 'zr'; Label = 'ZR'; Group = 'Buttons'; Desc = 'Classic ZR' },
+  @{ Name = 'c'; Label = 'C'; Group = 'Buttons'; Desc = 'Nunchuk C' },
+  @{ Name = 'z'; Label = 'Z'; Group = 'Buttons'; Desc = 'Nunchuk Z' },
+  @{ Name = 'plus'; Label = '+'; Group = 'Buttons'; Desc = 'Pause / menu' },
+  @{ Name = 'minus'; Label = '-'; Group = 'Buttons'; Desc = 'Minus' },
+  @{ Name = 'home'; Label = 'Home'; Group = 'Buttons'; Desc = 'Home button' },
+  @{ Name = 'up'; Label = 'Up'; Group = 'Movement'; Desc = 'D-pad up' },
+  @{ Name = 'down'; Label = 'Down'; Group = 'Movement'; Desc = 'D-pad down' },
+  @{ Name = 'left'; Label = 'Left'; Group = 'Movement'; Desc = 'D-pad left' },
+  @{ Name = 'right'; Label = 'Right'; Group = 'Movement'; Desc = 'D-pad right' },
+  @{ Name = 'stick_up'; Label = 'Stick up'; Group = 'Movement'; Desc = 'Analog stick up' },
+  @{ Name = 'stick_down'; Label = 'Stick down'; Group = 'Movement'; Desc = 'Analog stick down' },
+  @{ Name = 'stick_left'; Label = 'Stick left'; Group = 'Movement'; Desc = 'Analog stick left' },
+  @{ Name = 'stick_right'; Label = 'Stick right'; Group = 'Movement'; Desc = 'Analog stick right' },
+  @{ Name = 'next_attachment'; Label = 'Next remote'; Group = 'Extras'; Desc = 'Switch remote type in game' },
+  @{ Name = 'motionplus'; Label = 'MotionPlus'; Group = 'Extras'; Desc = 'Toggle Wii MotionPlus' },
+  @{ Name = 'board'; Label = 'Board step'; Group = 'Extras'; Desc = 'Step on the Balance Board' },
+  @{ Name = 'lean_left'; Label = 'Lean left'; Group = 'Extras'; Desc = 'Balance Board lean left' },
+  @{ Name = 'lean_right'; Label = 'Lean right'; Group = 'Extras'; Desc = 'Balance Board lean right' },
+  @{ Name = 'lean_forward'; Label = 'Lean forward'; Group = 'Extras'; Desc = 'Balance Board lean forward' },
+  @{ Name = 'lean_back'; Label = 'Lean back'; Group = 'Extras'; Desc = 'Balance Board lean back' }
+)
+$keyDefaults = @{
+  up = 'w, up'; down = 's, down'; left = 'a, left'; right = 'd, right'
+  a = 'e, enter'; b = 'backspace'; one = '1'; two = '2'; plus = 'equal'; minus = 'minus'; home = 'h'
+  l = 'x'; r = 'c'; zl = 'z'; zr = 'v'; c = 'c'; z = 'z'
+  stick_up = 'w, up'; stick_down = 's, down'; stick_left = 'a, left'; stick_right = 'd, right'
+  shake = 'q'; next_attachment = 'f2'; motionplus = 'f3'; board = 'space'
+  lean_left = 'none'; lean_right = 'none'; lean_forward = 'none'; lean_back = 'none'
+}
+
+# The controller's buttons by position (SDL's standard layout, pads.c) and what each one
+# does in the game for a Wii Remote (upright, with or without a Nunchuk) and a Classic
+# Controller (pad_map.c). The pad mapping is the runtime's, by position: every pad works,
+# whatever its buttons print on it - the labels below follow the chosen family.
+$padControls = @(
+  @{ Id = 'face_right'; Face = 'FaceRight'; Remote = 'A - confirm, pass, shoot'; Classic = 'A - confirm, pass, shoot' },
+  @{ Id = 'face_down'; Face = 'FaceDown'; Remote = 'B - cancel, back'; Classic = 'B - cancel, back' },
+  @{ Id = 'face_left'; Face = 'FaceLeft'; Remote = '1 - button 1'; Classic = '2 - button 2' },
+  @{ Id = 'face_top'; Face = 'FaceTop'; Remote = '2 - button 2'; Classic = '1 - button 1' },
+  @{ Id = 'trigger_r'; Face = 'TriggerR'; Remote = 'B - cancel, back'; Classic = 'ZR - Classic ZR' },
+  @{ Id = 'trigger_l'; Face = 'TriggerL'; Remote = 'Z - Nunchuk Z'; Classic = 'ZL - Classic ZL' },
+  @{ Id = 'shoulder_r'; Face = 'ShoulderR'; Remote = 'Shake - super shot'; Classic = 'R - Classic R' },
+  @{ Id = 'shoulder_l'; Face = 'ShoulderL'; Remote = 'C - Nunchuk C'; Classic = 'L - Classic L' },
+  @{ Id = 'dpad'; Face = 'Dpad'; Remote = 'D-pad - move and menus'; Classic = 'D-pad - move and menus' },
+  @{ Id = 'start'; Face = 'Start'; Remote = '+ - pause / menu'; Classic = '+ - pause / menu' },
+  @{ Id = 'back'; Face = 'Back'; Remote = '- - minus'; Classic = '- - minus' },
+  @{ Id = 'guide'; Face = 'Guide'; Remote = 'Home'; Classic = 'Home' }
+)
+
+# ------------------------------------------------------------------ settings
 
 $settings = @{
   picture = '3/1'
@@ -49,6 +116,11 @@ $settings = @{
   player2 = 'nunchuk'
   player3 = 'nunchuk'
   player4 = 'nunchuk'
+  player1source = 'both'
+  player2pad = 'yes'
+  player3pad = 'yes'
+  player4pad = 'yes'
+  padfamily = 'auto'
 }
 
 function Read-Config {
@@ -61,14 +133,19 @@ function Read-Config {
     $key = $parts[0].Trim().ToLower()
     $value = $parts[1].Trim().ToLower()
     switch ($key) {
-      'picture'    { if ($pictures.Value -contains $value) { $settings.picture = $value } }
-      'fullscreen' { if ($value -in 'yes', 'no') { $settings.fullscreen = $value } }
-      'sound'      { if ($value -in 'yes', 'no') { $settings.sound = $value } }
-      'framelimit' { if ($frameRates.Value -contains $value) { $settings.framelimit = $value } }
-      'player1'    { if ($attachValues -contains $value) { $settings.player1 = $value } }
-      'player2'    { if ($attachValues -contains $value) { $settings.player2 = $value } }
-      'player3'    { if ($attachValues -contains $value) { $settings.player3 = $value } }
-      'player4'    { if ($attachValues -contains $value) { $settings.player4 = $value } }
+      'picture'        { if ($pictures.Value -contains $value) { $settings.picture = $value } }
+      'fullscreen'     { if ($value -in 'yes', 'no') { $settings.fullscreen = $value } }
+      'sound'          { if ($value -in 'yes', 'no') { $settings.sound = $value } }
+      'framelimit'     { if ($frameRates.Value -contains $value) { $settings.framelimit = $value } }
+      'player1'        { if ($attachValues -contains $value) { $settings.player1 = $value } }
+      'player2'        { if ($attachValues -contains $value) { $settings.player2 = $value } }
+      'player3'        { if ($attachValues -contains $value) { $settings.player3 = $value } }
+      'player4'        { if ($attachValues -contains $value) { $settings.player4 = $value } }
+      'player1source'  { if ($value -in 'kb', 'pad', 'both') { $settings.player1source = $value } }
+      'player2pad'     { if ($value -in 'yes', 'no') { $settings.player2pad = $value } }
+      'player3pad'     { if ($value -in 'yes', 'no') { $settings.player3pad = $value } }
+      'player4pad'     { if ($value -in 'yes', 'no') { $settings.player4pad = $value } }
+      'padfamily'      { if ($value -in 'auto', 'xbox', 'playstation', 'switch') { $settings.padfamily = $value } }
     }
   }
 }
@@ -76,16 +153,24 @@ function Read-Config {
 function Save-Config {
   $lines = @(
     '# Mario Sports Mix launcher settings. Delete this file to go back to the defaults.',
-    "# picture is a scale from 1 (the Wii's own) to 4: 1, 2, 5/2, 3/1 or 4.",
+    '# picture is a scale from 1 (the Wii''s own) to 4: 1, 2, 5/2, 3/1 or 4.',
     "picture = $($settings.picture)",
     "fullscreen = $($settings.fullscreen)",
     "sound = $($settings.sound)",
-    "# framelimit is WII_RECOMP_FPS_LIMIT: 60 (the game's own), 30, or 0 for unlimited.",
-    "framelimit = $($settings.framelimit)"
+    '# framelimit is WII_RECOMP_FPS_LIMIT: 60 (the game''s own), 30, or 0 for unlimited.',
+    "framelimit = $($settings.framelimit)",
+    '# player1source: kb (keyboard and mouse), pad (gamepad) or both.',
+    "player1source = $($settings.player1source)",
+    "player2pad = $($settings.player2pad)",
+    "player3pad = $($settings.player3pad)",
+    "player4pad = $($settings.player4pad)",
+    "padfamily = $($settings.padfamily)"
   )
   for ($p = 1; $p -le 4; $p++) { $lines += "player$p = $($settings["player$p"])" }
   [IO.File]::WriteAllLines($configPath, $lines)
 }
+
+# ------------------------------------------------------------------ controllers.ini
 
 # Sets one key in a section of the runtime's controllers.ini. The file the game writes has
 # every setting commented out at its default, so a commented line is the one to fill in;
@@ -119,271 +204,606 @@ function Set-ControllerSetting([string]$section, [string]$key, [string]$value) {
 
 function Apply-Controllers {
   for ($p = 1; $p -le 4; $p++) { Set-ControllerSetting "player$p" 'attachment' $settings["player$p"] }
+  # Player 1: keyboard and mouse, gamepad, or both. Players 2-4: gamepad or off.
+  $p1 = 'keyboard, mouse, pad'
+  if ($settings.player1source -eq 'kb') { $p1 = 'keyboard, mouse' }
+  elseif ($settings.player1source -eq 'pad') { $p1 = 'pad' }
+  Set-ControllerSetting 'player1' 'source' $p1
+  for ($p = 2; $p -le 4; $p++) {
+    $src = 'none'
+    if ($settings["player${p}pad"] -eq 'yes') { $src = 'pad' }
+    Set-ControllerSetting "player$p" 'source' $src
+  }
 }
 
-function Start-Game {
-  $exe = Join-Path $play 'wii-recomp.exe'
-  if (-not (Test-Path $exe)) { throw "wii-recomp.exe isn't here. Run scripts\setup-windows.ps1 -Fetch first." }
-  $game = Get-ChildItem (Join-Path $play 'games') -Filter '*.wrd' -ErrorAction SilentlyContinue | Select-Object -First 1
-  if (-not $game) { throw 'No game image in games\. Run scripts\setup-windows.ps1 -Fetch first.' }
+# The key bindings as they stand in controllers.ini (or the shipped defaults only when the
+# file isn't there yet: the runtime would write its own defaults then).
+$script:keyValues = @{}
+function Read-KeyBindings {
+  foreach ($def in $keyDefs) { $script:keyValues[$def.Name] = $keyDefaults[$def.Name] }
+  if (-not (Test-Path $controllersPath)) { return }
+  $inside = $false
+  foreach ($line in [IO.File]::ReadAllLines($controllersPath)) {
+    $content = $line.Trim()
+    if ($content.StartsWith('[')) { $inside = ($content -eq '[keys]'); continue }
+    if (-not $inside) { continue }
+    $m = [regex]::Match($content, '^([a-z_]+)\s*=\s*(.*)$')
+    if ($m.Success -and $script:keyValues.ContainsKey($m.Groups[1].Value)) {
+      $script:keyValues[$m.Groups[1].Value] = $m.Groups[2].Value.Trim()
+    }
+  }
+}
 
-  # The runtime's switches: WII_RECOMP_SCALE picks the picture's size, WII_RECOMP_FULLSCREEN
-  # any value but 0 starts full screen, and WII_RECOMP_MUTE is read as "set at all" -- so
-  # it is removed from the environment when the sound should play.
-  $env:WII_RECOMP_SCALE = $settings.picture
-  if ($settings.fullscreen -eq 'yes') { $env:WII_RECOMP_FULLSCREEN = '1' }
-  else { Remove-Item Env:\WII_RECOMP_FULLSCREEN -ErrorAction SilentlyContinue }
-  if ($settings.sound -eq 'no') { $env:WII_RECOMP_MUTE = '1' }
-  else { Remove-Item Env:\WII_RECOMP_MUTE -ErrorAction SilentlyContinue }
-  # The frame-rate cap and unlock (vi.c); with it set the window's title shows the fps
-  # and frame time each second (gx_draw.c, window.c).
-  $env:WII_RECOMP_FPS_LIMIT = $settings.framelimit
+function Get-KeysFor([string]$control) {
+  if ($script:keyValues.ContainsKey($control)) { return $script:keyValues[$control] }
+  return $keyDefaults[$control]
+}
 
-  Start-Process -FilePath $exe -ArgumentList "games\$($game.Name)" -WorkingDirectory $play
+# The key a keypress is, as the name the runtime's controllers.ini takes (letters, digits,
+# f1-f12, or a name such as enter, space or left_shift). $null when it isn't one of them.
+function KeyToRuntimeName($keyCode) {
+  $k = [int]$keyCode
+  if ($k -ge [int][System.Windows.Forms.Keys]::A -and $k -le [int][System.Windows.Forms.Keys]::Z) {
+    return [string][char]([int][char]'a' + ($k - [int][System.Windows.Forms.Keys]::A))
+  }
+  if ($k -ge [int][System.Windows.Forms.Keys]::D0 -and $k -le [int][System.Windows.Forms.Keys]::D9) {
+    return [string]([int]$k - [int][System.Windows.Forms.Keys]::D0)
+  }
+  if ($k -ge [int][System.Windows.Forms.Keys]::F1 -and $k -le [int][System.Windows.Forms.Keys]::F12) {
+    return 'f' + (1 + $k - [int][System.Windows.Forms.Keys]::F1)
+  }
+  $map = @{
+    Up = 'up'; Down = 'down'; Left = 'left'; Right = 'right'; Enter = 'enter'; Backspace = 'backspace'
+    Space = 'space'; Tab = 'tab'; Escape = 'escape'; OemMinus = 'minus'; Oemplus = 'equal'
+    Oemcomma = 'comma'; OemPeriod = 'period'; OemQuestion = 'slash'; Oem1 = 'semicolon'; OemQuotes = 'apostrophe'
+    OemOpenBrackets = 'left_bracket'; OemCloseBrackets = 'right_bracket'; OemPipe = 'backslash'; Oemtilde = 'grave'
+    LShiftKey = 'left_shift'; RShiftKey = 'right_shift'; LControlKey = 'left_control'; RControlKey = 'right_control'
+    LMenu = 'left_alt'; RMenu = 'right_alt'; Insert = 'insert'; Delete = 'delete'; Home = 'home_key'; End = 'end'
+    PageUp = 'page_up'; PageDown = 'page_down'
+  }
+  $name = [string]$keyCode
+  if ($map.ContainsKey($name)) { return $map[$name] }
+  return $null
+}
+
+# A key name as a small keycap shows it.
+function Format-KeyName([string]$name) {
+  $n = $name.Trim().ToLower()
+  switch ($n) {
+    'none' { return [string][char]0x2014 }
+    'up' { return [string][char]0x2191 }
+    'down' { return [string][char]0x2193 }
+    'left' { return [string][char]0x2190 }
+    'right' { return [string][char]0x2192 }
+    'enter' { return 'Enter' }
+    'backspace' { return 'Bksp' }
+    'space' { return 'Space' }
+    'tab' { return 'Tab' }
+    'escape' { return 'Esc' }
+    'minus' { return '-' }
+    'equal' { return '=' }
+    'comma' { return ',' }
+    'period' { return '.' }
+    'slash' { return '/' }
+    'semicolon' { return ';' }
+    'apostrophe' { return "'" }
+    'left_bracket' { return '[' }
+    'right_bracket' { return ']' }
+    'backslash' { return '\' }
+    'grave' { return '`' }
+    'left_shift' { return 'L Shift' }
+    'right_shift' { return 'R Shift' }
+    'left_control' { return 'L Ctrl' }
+    'right_control' { return 'R Ctrl' }
+    'left_alt' { return 'L Alt' }
+    'right_alt' { return 'R Alt' }
+    'insert' { return 'Ins' }
+    'delete' { return 'Del' }
+    'home_key' { return 'Home' }
+    'end' { return 'End' }
+    'page_up' { return 'PgUp' }
+    'page_down' { return 'PgDn' }
+  }
+  if ($n.Length -eq 1) { return $n.ToUpper() }
+  if ($n.Length -le 3 -and $n.StartsWith('f')) { return $n.ToUpper() }
+  return $name
+}
+
+# ------------------------------------------------------------------ gamepads
+
+# The gamepads Windows sees now, by name (the DirectInput names the registry keeps plus the
+# plug-and-play names), with what family each one is so the drawing labels its buttons the
+# way that pad prints them.
+function Get-Gamepads {
+  $found = New-Object System.Collections.Generic.List[object]
+  $seen = @{}
+  $names = New-Object System.Collections.Generic.List[string]
+  try {
+    $base = 'HKLM:\SYSTEM\CurrentControlSet\Control\MediaProperties\PrivateProperties\Joystick\OEM'
+    if (Test-Path $base) {
+      foreach ($key in @(Get-ChildItem $base -ErrorAction SilentlyContinue)) {
+        $props = Get-ItemProperty $key.PSPath -ErrorAction SilentlyContinue
+        if ($props -and $props.OEMName) { $names.Add([string]$props.OEMName) }
+      }
+    }
+  } catch {}
+  try {
+    $patterns = 'xbox|dualsense|dualshock|wireless controller|pro controller|joy-?con|gamepad|game controller|8bitdo|nintendo|switch'
+    foreach ($dev in @(Get-CimInstance Win32_PnPEntity -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -and $_.Name -match $patterns })) {
+      $names.Add([string]$dev.Name)
+    }
+  } catch {}
+  foreach ($name in $names) {
+    $clean = $name.Trim()
+    if (-not $clean -or $seen.ContainsKey($clean.ToLower())) { continue }
+    $seen[$clean.ToLower()] = $true
+    $found.Add(@{ Name = $clean; Family = (Get-PadFamily $clean) })
+  }
+  return $found
+}
+
+function Get-PadFamily([string]$name) {
+  $n = $name.ToLower()
+  if ($n -match 'dualsense|dualshock|wireless controller|playstation|sony|ps[45]') { return 'playstation' }
+  if ($n -match 'xbox|xinput|microsoft') { return 'xbox' }
+  if ($n -match 'pro controller|joy-?con|switch|nintendo') { return 'switch' }
+  return 'other'
+}
+
+# Labels for a pad family: what the buttons print on that pad, by position.
+function Get-FamilyLabels([string]$family) {
+  if ($family -eq 'playstation') {
+    return @{ Name = 'PlayStation'; FaceTop = [string][char]0x25B3; FaceRight = [string][char]0x25CB; FaceDown = [string][char]0x2715; FaceLeft = [string][char]0x25A1
+      TriggerL = 'L2'; TriggerR = 'R2'; ShoulderL = 'L1'; ShoulderR = 'R1'; Start = 'Opt'; Back = 'Cre'; Guide = 'PS'; Dpad = 'D-pad' }
+  }
+  if ($family -eq 'switch') {
+    return @{ Name = 'Switch'; FaceTop = 'X'; FaceRight = 'A'; FaceDown = 'B'; FaceLeft = 'Y'
+      TriggerL = 'ZL'; TriggerR = 'ZR'; ShoulderL = 'L'; ShoulderR = 'R'; Start = '+'; Back = '-'; Guide = 'Home'; Dpad = 'D-pad' }
+  }
+  if ($family -eq 'other') {
+    return @{ Name = 'controller'; FaceTop = 'Top'; FaceRight = 'Right'; FaceDown = 'Bottom'; FaceLeft = 'Left'
+      TriggerL = 'LT'; TriggerR = 'RT'; ShoulderL = 'LB'; ShoulderR = 'RB'; Start = 'Start'; Back = 'Back'; Guide = 'Home'; Dpad = 'D-pad' }
+  }
+  return @{ Name = 'Xbox'; FaceTop = 'Y'; FaceRight = 'B'; FaceDown = 'A'; FaceLeft = 'X'
+    TriggerL = 'LT'; TriggerR = 'RT'; ShoulderL = 'LB'; ShoulderR = 'RB'; Start = 'Menu'; Back = 'View'; Guide = 'Guide'; Dpad = 'D-pad' }
+}
+
+Read-Config
+Read-KeyBindings
+
+# ------------------------------------------------------------------ colours and drawing
+
+$ink = [System.Drawing.Color]::FromArgb(15, 18, 26)
+$panelColor = [System.Drawing.Color]::FromArgb(24, 29, 40)
+$raised = [System.Drawing.Color]::FromArgb(34, 41, 56)
+$raisedHot = [System.Drawing.Color]::FromArgb(47, 57, 77)
+$lineColor = [System.Drawing.Color]::FromArgb(52, 62, 82)
+$textColor = [System.Drawing.Color]::FromArgb(242, 245, 250)
+$muted = [System.Drawing.Color]::FromArgb(154, 166, 184)
+$accent = [System.Drawing.Color]::FromArgb(224, 36, 44)
+$accentHot = [System.Drawing.Color]::FromArgb(255, 59, 67)
+$gold = [System.Drawing.Color]::FromArgb(255, 185, 62)
+$green = [System.Drawing.Color]::FromArgb(37, 194, 104)
+$greenHot = [System.Drawing.Color]::FromArgb(48, 214, 120)
+$chipColor = [System.Drawing.Color]::FromArgb(58, 70, 94)
+
+$script:bodyFamily = 'Segoe UI'
+$script:displayFamily = 'Segoe UI'
+try {
+  $installed = @((New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name })
+  if ($installed -contains 'Bahnschrift') { $script:displayFamily = 'Bahnschrift' }
+  elseif ($installed -contains 'Segoe UI Semibold') { $script:displayFamily = 'Segoe UI Semibold' }
+} catch {}
+
+function New-Font([double]$size, [bool]$bold = $false, [bool]$display = $false) {
+  $fam = $script:bodyFamily
+  if ($display) { $fam = $script:displayFamily }
+  $style = [System.Drawing.FontStyle]::Regular
+  if ($bold) { $style = [System.Drawing.FontStyle]::Bold }
+  return New-Object System.Drawing.Font -ArgumentList $fam, $size, $style
+}
+
+function New-RoundPath([single]$x, [single]$y, [single]$w, [single]$h, [single]$r) {
+  $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+  if ($r -le 0 -or $w -le 1 -or $h -le 1) {
+    $path.AddRectangle((New-Object System.Drawing.RectangleF -ArgumentList $x, $y, $w, $h))
+    return $path
+  }
+  $d = [single]($r * 2)
+  if ($d -gt $w) { $d = $w }
+  if ($d -gt $h) { $d = $h }
+  $path.AddArc($x, $y, $d, $d, 180, 90)
+  $path.AddArc($x + $w - $d, $y, $d, $d, 270, 90)
+  $path.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90)
+  $path.AddArc($x, $y + $h - $d, $d, $d, 90, 90)
+  $path.CloseFigure()
+  return $path
+}
+
+function Set-Round($ctrl, [int]$radius) {
+  $gp = New-RoundPath ([single]0) ([single]0) ([single]$ctrl.Width) ([single]$ctrl.Height) ([single]$radius)
+  $ctrl.Region = New-Object System.Drawing.Region -ArgumentList $gp
+  $gp.Dispose()
+}
+
+function New-Label($parent, [int]$x, [int]$y, [string]$text, [double]$size = 10, [bool]$bold = $false, $color = $null, [bool]$display = $false) {
+  $lbl = New-Object System.Windows.Forms.Label
+  $lbl.Text = $text
+  $lbl.AutoSize = $true
+  $lbl.Location = New-Object System.Drawing.Point $x, $y
+  $lbl.Font = New-Font $size $bold $display
+  $lbl.BackColor = $parent.BackColor
+  if ($color) { $lbl.ForeColor = $color } else { $lbl.ForeColor = $textColor }
+  $parent.Controls.Add($lbl)
+  return $lbl
+}
+
+function New-Card($parent, [int]$x, [int]$y, [int]$w, [int]$h, [string]$title = '', [string]$sub = '') {
+  $card = New-Object System.Windows.Forms.Panel
+  $card.Location = New-Object System.Drawing.Point $x, $y
+  $card.Size = New-Object System.Drawing.Size $w, $h
+  $card.BackColor = $panelColor
+  Set-Round $card 16
+  $card.Add_Paint({
+    param($s, $e)
+    $g = $e.Graphics
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $gp = New-RoundPath ([single]0.5) ([single]0.5) ([single]($s.Width - 1.5)) ([single]($s.Height - 1.5)) ([single]16)
+    $pen = New-Object System.Drawing.Pen $lineColor, 1
+    $g.DrawPath($pen, $gp)
+    $pen.Dispose()
+    $gp.Dispose()
+  })
+  $parent.Controls.Add($card)
+  if ($title) { [void](New-Label $card 18 14 $title 11.5 $true $textColor) }
+  if ($sub) { [void](New-Label $card 18 40 $sub 8.5 $false $muted) }
+  return $card
+}
+
+function Update-Segmented($seg) {
+  $t = $seg.Tag
+  foreach ($b in $t.Buttons) {
+    if ([string]$b.Tag -eq [string]$t.Selected) {
+      $b.BackColor = $accent
+      $b.ForeColor = [System.Drawing.Color]::White
+    } else {
+      $b.BackColor = $raised
+      $b.ForeColor = $muted
+    }
+  }
+}
+
+function New-Segmented($parent, [int]$x, [int]$y, [int]$w, [int]$h, $labels, $values, [string]$selected, $onPick, $context = $null) {
+  $seg = New-Object System.Windows.Forms.Panel
+  $seg.Location = New-Object System.Drawing.Point $x, $y
+  $seg.Size = New-Object System.Drawing.Size $w, $h
+  $seg.BackColor = $raised
+  Set-Round $seg 12
+  $seg.Tag = @{ Labels = $labels; Values = $values; Selected = $selected; OnPick = $onPick; Context = $context; Buttons = @() }
+  $n = $labels.Count
+  $pad = 4
+  $bw = [int](($w - (2 * $pad)) / $n)
+  for ($i = 0; $i -lt $n; $i++) {
+    $b = New-Object System.Windows.Forms.Button
+    $b.Text = [string]$labels[$i]
+    $b.Tag = [string]$values[$i]
+    $b.FlatStyle = 'Flat'
+    $b.FlatAppearance.BorderSize = 0
+    $b.Font = New-Font 9 $true
+    $b.Cursor = [System.Windows.Forms.Cursors]::Hand
+    $b.Location = New-Object System.Drawing.Point ($pad + $i * $bw), $pad
+    $b.Size = New-Object System.Drawing.Size ($bw - 2), ($h - 2 * $pad)
+    $b.BackColor = $raised
+    $b.ForeColor = $muted
+    Set-Round $b 9
+    $b.Add_Click({
+      $seg2 = $this.Parent
+      $seg2.Tag.Selected = [string]$this.Tag
+      Update-Segmented $seg2
+      if ($seg2.Tag.OnPick) { & ($seg2.Tag.OnPick) ([string]$this.Tag) $seg2.Tag.Context }
+    })
+    $seg.Controls.Add($b)
+    $seg.Tag.Buttons += $b
+  }
+  Update-Segmented $seg
+  $parent.Controls.Add($seg)
+  return $seg
+}
+
+function New-Toggle($parent, [int]$x, [int]$y, [string]$label, [bool]$checked, $onChange) {
+  $row = New-Object System.Windows.Forms.Panel
+  $row.Location = New-Object System.Drawing.Point $x, $y
+  $row.Size = New-Object System.Drawing.Size 300, 34
+  $row.BackColor = $parent.BackColor
+  $row.Tag = @{ Checked = $checked; OnChange = $onChange }
+  $row.Add_Paint({
+    param($s, $e)
+    $g = $e.Graphics
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $on = [bool]$s.Tag.Checked
+    $bg = $lineColor
+    if ($on) { $bg = $green }
+    $gp = New-RoundPath 0 8 46 22 11
+    $brush = New-Object System.Drawing.SolidBrush $bg
+    $g.FillPath($brush, $gp)
+    $brush.Dispose()
+    $gp.Dispose()
+    $cx = 12
+    if ($on) { $cx = 34 }
+    $kb = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::White)
+    $g.FillEllipse($kb, $cx, 11, 16, 16)
+    $kb.Dispose()
+  })
+  $row.Add_Click({
+    $this.Tag.Checked = -not [bool]$this.Tag.Checked
+    $this.Invalidate()
+    if ($this.Tag.OnChange) { & ($this.Tag.OnChange) ([bool]$this.Tag.Checked) }
+  })
+  $lbl = New-Object System.Windows.Forms.Label
+  $lbl.Text = $label
+  $lbl.AutoSize = $true
+  $lbl.Location = New-Object System.Drawing.Point 58, 6
+  $lbl.Font = New-Font 10
+  $lbl.ForeColor = $textColor
+  $lbl.BackColor = $parent.BackColor
+  $lbl.Tag = $row
+  $lbl.Add_Click({
+    $r = $this.Tag
+    $r.Tag.Checked = -not [bool]$r.Tag.Checked
+    $r.Invalidate()
+    if ($r.Tag.OnChange) { & ($r.Tag.OnChange) ([bool]$r.Tag.Checked) }
+  })
+  $row.Controls.Add($lbl)
+  $parent.Controls.Add($row)
+  return $row
+}
+
+function New-FlatButton($parent, [int]$x, [int]$y, [int]$w, [int]$h, [string]$text, [string]$style = 'ghost') {
+  $b = New-Object System.Windows.Forms.Button
+  $b.Text = $text
+  $b.Font = New-Font 10 $true
+  $b.FlatStyle = 'Flat'
+  $b.FlatAppearance.BorderSize = 0
+  $b.Cursor = [System.Windows.Forms.Cursors]::Hand
+  $b.Location = New-Object System.Drawing.Point $x, $y
+  $b.Size = New-Object System.Drawing.Size $w, $h
+  if ($style -eq 'play') {
+    $b.BackColor = $green
+    $b.ForeColor = [System.Drawing.Color]::White
+    $b.Font = New-Font 15 $true $true
+  } elseif ($style -eq 'accent') {
+    $b.BackColor = $accent
+    $b.ForeColor = [System.Drawing.Color]::White
+  } else {
+    $b.BackColor = $raised
+    $b.ForeColor = $textColor
+  }
+  Set-Round $b 10
+  $b.Tag = @{ Base = $b.BackColor; Style = $style }
+  $b.Add_MouseEnter({
+    if ($this.Tag.Style -eq 'play') { $this.BackColor = $greenHot }
+    elseif ($this.Tag.Style -eq 'accent') { $this.BackColor = $accentHot }
+    else { $this.BackColor = $raisedHot }
+  })
+  $b.Add_MouseLeave({ $this.BackColor = $this.Tag.Base })
+  $parent.Controls.Add($b)
+  return $b
 }
 
 # ------------------------------------------------------------------ the window
 
-# Colours and fonts in one place so the window looks the same everywhere.
-$ink = [System.Drawing.Color]::FromArgb(34, 42, 56)
-$muted = [System.Drawing.Color]::FromArgb(96, 108, 128)
-$paper = [System.Drawing.Color]::FromArgb(245, 246, 250)
-$white = [System.Drawing.Color]::FromArgb(255, 255, 255)
-$red = [System.Drawing.Color]::FromArgb(196, 22, 28)
-$green = [System.Drawing.Color]::FromArgb(24, 128, 56)
-$greenHot = [System.Drawing.Color]::FromArgb(30, 150, 68)
-$line = [System.Drawing.Color]::FromArgb(222, 226, 236)
-
-function New-Font([double]$size, [bool]$bold = $false) {
-  $style = if ($bold) { [System.Drawing.FontStyle]::Bold } else { [System.Drawing.FontStyle]::Regular }
-  return New-Object System.Drawing.Font -ArgumentList 'Segoe UI', $size, $style
-}
-
-function New-Combo([int]$width) {
-  $box = New-Object System.Windows.Forms.ComboBox
-  $box.DropDownStyle = 'DropDownList'
-  $box.FlatStyle = 'Flat'
-  $box.Width = $width
-  $box.Font = New-Font 10
-  # The caller adds the items first: setting SelectedIndex on an empty combo throws
-  # ("Value of '0' is not valid for 'SelectedIndex'") and the launcher never opens.
-  return $box
-}
-
-function Select-ComboValue($box, $values, [string]$selected) {
-  if ($box.Items.Count -gt 0) { $box.SelectedIndex = 0 }
-  for ($i = 0; $i -lt $values.Count; $i++) {
-    if ($values[$i] -eq $selected) { $box.SelectedIndex = $i }
-  }
-}
-
-function New-Section([string]$title, [int]$x, [int]$y, [int]$width, [int]$height) {
-  $box = New-Object System.Windows.Forms.GroupBox
-  $box.Text = $title
-  $box.Font = New-Font 10 $true
-  $box.ForeColor = $ink
-  $box.BackColor = $white
-  $box.Location = New-Object System.Drawing.Point -ArgumentList $x, $y
-  $box.Size = New-Object System.Drawing.Size -ArgumentList $width, $height
-  return $box
-}
-
-function New-Grid {
-  $grid = New-Object System.Windows.Forms.TableLayoutPanel
-  $grid.ColumnCount = 2
-  $grid.AutoSize = $true
-  $grid.AutoSizeMode = 'GrowAndShrink'
-  $grid.Location = New-Object System.Drawing.Point -ArgumentList 14, 26
-  return $grid
-}
-
-function Add-GridRow($table, [string]$text, $control) {
-  $row = $table.RowCount
-  $table.RowCount = $row + 1
-  $label = New-Object System.Windows.Forms.Label
-  $label.Text = $text
-  $label.AutoSize = $true
-  $label.Font = New-Font 10
-  $label.ForeColor = $ink
-  $label.Margin = New-Object System.Windows.Forms.Padding -ArgumentList 0, 8, 14, 4
-  $control.Margin = New-Object System.Windows.Forms.Padding -ArgumentList 0, 4, 0, 4
-  $table.Controls.Add($label, 0, $row)
-  $table.Controls.Add($control, 1, $row)
-}
-
-function Add-GridWide($table, $control) {
-  $row = $table.RowCount
-  $table.RowCount = $row + 1
-  $control.Margin = New-Object System.Windows.Forms.Padding -ArgumentList 0, 4, 0, 4
-  $table.Controls.Add($control, 0, $row)
-  $table.SetColumnSpan($control, 2)
-}
-
-Read-Config
-
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'Mario Sports Mix'
-$form.ClientSize = New-Object System.Drawing.Size -ArgumentList 780, 656
+$form.ClientSize = New-Object System.Drawing.Size -ArgumentList 1120, 700
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedSingle'
 $form.MaximizeBox = $false
-$form.BackColor = $paper
+$form.BackColor = $ink
 $form.Font = New-Font 10
+$form.KeyPreview = $true
 $tips = New-Object System.Windows.Forms.ToolTip
-$tips.AutoPopDelay = 8000
+$tips.AutoPopDelay = 9000
 
-# The banner: the game's name and what it is.
-$header = New-Object System.Windows.Forms.Panel
-$header.Dock = 'Top'
-$header.Height = 86
-$header.BackColor = $red
-$titleLabel = New-Object System.Windows.Forms.Label
-$titleLabel.Text = 'MARIO SPORTS MIX'
-$titleLabel.Font = New-Font 24 $true
-$titleLabel.ForeColor = $white
-$titleLabel.Location = New-Object System.Drawing.Point -ArgumentList 22, 12
-$titleLabel.AutoSize = $true
-$subtitleLabel = New-Object System.Windows.Forms.Label
-$subtitleLabel.Text = 'Native PC port - mouse and keyboard work right away, no setup needed'
-$subtitleLabel.Font = New-Font 10.5
-$subtitleLabel.ForeColor = [System.Drawing.Color]::FromArgb(255, 224, 224)
-$subtitleLabel.Location = New-Object System.Drawing.Point -ArgumentList 25, 56
-$subtitleLabel.AutoSize = $true
-$header.Controls.Add($titleLabel)
-$header.Controls.Add($subtitleLabel)
+# ----- sidebar
+$sidebar = New-Object System.Windows.Forms.Panel
+$sidebar.Dock = 'Left'
+$sidebar.Width = 190
+$sidebar.BackColor = [System.Drawing.Color]::FromArgb(11, 13, 20)
+$sidebar.Add_Paint({
+  param($s, $e)
+  $g = $e.Graphics
+  $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+  $brush = New-Object System.Drawing.SolidBrush $accent
+  $gp = New-RoundPath 22 24 44 44 14
+  $g.FillPath($brush, $gp)
+  $brush.Dispose()
+  $gp.Dispose()
+  $f = New-Font 16 $true $true
+  $sf = New-Object System.Drawing.StringFormat
+  $sf.Alignment = 'Center'
+  $sf.LineAlignment = 'Center'
+  $tf = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::White)
+  $g.DrawString('M', $f, $tf, (New-Object System.Drawing.RectangleF 22, 24, 44, 44), $sf)
+  $tf.Dispose()
+  $sf.Dispose()
+  $f.Dispose()
+  $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(30, 36, 50)), 1
+  $g.DrawLine($pen, 22, 592, 168, 592)
+  $pen.Dispose()
+})
+$form.Controls.Add($sidebar)
+[void](New-Label $sidebar 78 30 'SPORTS MIX' 11 $true $textColor $true)
+[void](New-Label $sidebar 78 50 'PC port' 8.5 $false $muted)
 
-# Bottom strip: the few keys anyone needs at hand, always visible.
-$helpPanel = New-Object System.Windows.Forms.Panel
-$helpPanel.Dock = 'Bottom'
-$helpPanel.Height = 62
-$helpPanel.BackColor = [System.Drawing.Color]::FromArgb(232, 244, 234)
-$helpLabel = New-Object System.Windows.Forms.Label
-$helpLabel.Dock = 'Fill'
-$helpLabel.Padding = New-Object System.Windows.Forms.Padding -ArgumentList 18, 6, 18, 4
-$helpLabel.Font = New-Font 9.5
-$helpLabel.ForeColor = [System.Drawing.Color]::FromArgb(28, 86, 44)
-$helpLabel.Text = (@(
-  'Mouse aims  |  Left click = A (pass, shoot)  |  Right click = B (back)  |  W A S D = move  |  Q = shake (super shot)',
-  'E = A  |  Backspace = B  |  F11 = full screen  |  Gamepad: right stick aims, R = shake.  All keys: "All controls..."'
-) -join [Environment]::NewLine)
+$script:navButtons = @{}
+$navItems = @(
+  @{ Key = 'play'; Label = 'PLAY' },
+  @{ Key = 'controllers'; Label = 'CONTROLLERS' },
+  @{ Key = 'controls'; Label = 'CONTROLS' }
+)
+$navY = 106
+foreach ($item in $navItems) {
+  $nb = New-Object System.Windows.Forms.Button
+  $nb.Text = $item.Label
+  $nb.Tag = $item.Key
+  $nb.TextAlign = 'MiddleLeft'
+  $nb.FlatStyle = 'Flat'
+  $nb.FlatAppearance.BorderSize = 0
+  $nb.Font = New-Font 10.5 $true
+  $nb.Cursor = [System.Windows.Forms.Cursors]::Hand
+  $nb.Location = New-Object System.Drawing.Point 16, $navY
+  $nb.Size = New-Object System.Drawing.Size 158, 46
+  $nb.BackColor = $sidebar.BackColor
+  $nb.ForeColor = $muted
+  $nb.Padding = New-Object System.Windows.Forms.Padding -ArgumentList 16, 0, 0, 0
+  $nb.Add_Click({ Show-Page ([string]$this.Tag) })
+  $sidebar.Controls.Add($nb)
+  $script:navButtons[$item.Key] = $nb
+  $navY += 54
+}
+[void](New-Label $sidebar 22 606 'Settings save by themselves.' 8.5 $false ([System.Drawing.Color]::FromArgb(110, 122, 142)))
+[void](New-Label $sidebar 22 624 'Native PC port' 8.5 $true ([System.Drawing.Color]::FromArgb(110, 122, 142)))
 
-# Footer: the big PLAY button and the two small ones.
-$footer = New-Object System.Windows.Forms.Panel
-$footer.Dock = 'Bottom'
-$footer.Height = 84
-$footer.BackColor = $white
-$edge = New-Object System.Windows.Forms.Panel
-$edge.Dock = 'Top'
-$edge.Height = 1
-$edge.BackColor = $line
-$footer.Controls.Add($edge)
+# ----- bottom bar
+$bottom = New-Object System.Windows.Forms.Panel
+$bottom.Location = New-Object System.Drawing.Point 190, 644
+$bottom.Size = New-Object System.Drawing.Size 930, 56
+$bottom.BackColor = $ink
+$form.Controls.Add($bottom)
+[void](New-Label $bottom 10 18 'Enter - play    F11 - full screen in game    Esc - close this window' 8.5 $false $muted)
+$closeButton = New-FlatButton $bottom 826 8 92 36 'Close' 'ghost'
+$closeButton.Add_Click({ $form.Close() })
 
-$playButton = New-Object System.Windows.Forms.Button
-$playButton.Text = 'PLAY'
-$playButton.Font = New-Font 16 $true
-$playButton.FlatStyle = 'Flat'
-$playButton.FlatAppearance.BorderSize = 0
-$playButton.BackColor = $green
-$playButton.ForeColor = $white
-$playButton.Cursor = [System.Windows.Forms.Cursors]::Hand
-$playButton.Location = New-Object System.Drawing.Point -ArgumentList 532, 16
-$playButton.Size = New-Object System.Drawing.Size -ArgumentList 232, 54
-$tips.SetToolTip($playButton, 'Start the game with the choices above (Enter also starts)')
+# ----- pages container
+$pages = New-Object System.Windows.Forms.Panel
+$pages.Location = New-Object System.Drawing.Point 200, 12
+$pages.Size = New-Object System.Drawing.Size 908, 628
+$pages.BackColor = $ink
+$form.Controls.Add($pages)
 
-$controlsButton = New-Object System.Windows.Forms.Button
-$controlsButton.Text = 'All controls...'
-$controlsButton.Font = New-Font 10
-$controlsButton.FlatStyle = 'Flat'
-$controlsButton.FlatAppearance.BorderColor = $line
-$controlsButton.BackColor = $paper
-$controlsButton.ForeColor = $ink
-$controlsButton.Cursor = [System.Windows.Forms.Cursors]::Hand
-$controlsButton.Location = New-Object System.Drawing.Point -ArgumentList 18, 22
-$controlsButton.Size = New-Object System.Drawing.Size -ArgumentList 150, 42
-$tips.SetToolTip($controlsButton, 'Every keyboard, mouse and controller binding')
+$pagePanels = @{}
+foreach ($name in @('play', 'controllers', 'controls')) {
+  $p = New-Object System.Windows.Forms.Panel
+  $p.Location = New-Object System.Drawing.Point 0, 0
+  $p.Size = New-Object System.Drawing.Size 908, 628
+  $p.BackColor = $ink
+  $p.Visible = $false
+  $pages.Controls.Add($p)
+  $pagePanels[$name] = $p
+}
 
-$closeButton = New-Object System.Windows.Forms.Button
-$closeButton.Text = 'Close'
-$closeButton.Font = New-Font 10
-$closeButton.FlatStyle = 'Flat'
-$closeButton.FlatAppearance.BorderColor = $line
-$closeButton.BackColor = $paper
-$closeButton.ForeColor = $ink
-$closeButton.Location = New-Object System.Drawing.Point -ArgumentList 180, 22
-$closeButton.Size = New-Object System.Drawing.Size -ArgumentList 90, 42
+# Selected family for the drawing: auto follows the first connected gamepad, else Xbox labels.
+$script:detected = @()
+$script:heroStatusText = 'Ready - keyboard and mouse'
+$script:heroPadText = 'No controller connected'
 
-$footNote = New-Object System.Windows.Forms.Label
-$footNote.Text = 'Choices are saved for next time.'
-$footNote.Font = New-Font 9
-$footNote.ForeColor = $muted
-$footNote.AutoSize = $true
-$footNote.Location = New-Object System.Drawing.Point -ArgumentList 292, 36
+function Get-EffectiveFamily {
+  if ($settings.padfamily -ne 'auto') { return $settings.padfamily }
+  foreach ($pad in $script:detected) {
+    if ($pad.Family -ne 'other') { return $pad.Family }
+  }
+  return 'xbox'
+}
 
-$footer.Controls.Add($playButton)
-$footer.Controls.Add($controlsButton)
-$footer.Controls.Add($closeButton)
-$footer.Controls.Add($footNote)
+# ================================================================== PLAY page
+$playPage = $pagePanels['play']
+$hero = New-Object System.Windows.Forms.Panel
+$hero.Location = New-Object System.Drawing.Point 0, 0
+$hero.Size = New-Object System.Drawing.Size 908, 176
+$hero.BackColor = $panelColor
+$hero.Add_Paint({
+  param($s, $e)
+  $g = $e.Graphics
+  $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+  $rect = New-Object System.Drawing.Rectangle 0, 0, $s.Width, $s.Height
+  $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush $rect, ([System.Drawing.Color]::FromArgb(214, 30, 40)), ([System.Drawing.Color]::FromArgb(72, 12, 20)), 18
+  $gp = New-RoundPath 0 0 ([single]$s.Width) ([single]$s.Height) 18
+  $g.FillPath($brush, $gp)
+  $brush.Dispose()
+  $gp.Dispose()
+  $ring = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(34, 255, 200, 90)), 22
+  $g.DrawEllipse($ring, ($s.Width - 330), -230, 580, 580)
+  $ring.Dispose()
+  $bar = New-Object System.Drawing.SolidBrush $gold
+  $g.FillRectangle($bar, 26, 144, 56, 4)
+  $bar.Dispose()
+  $fTitle = New-Font 30 $true $true
+  $fSub = New-Font 11.5
+  $fStat = New-Font 9.5 $true
+  $fNote = New-Font 8.5
+  $white = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::White)
+  $soft = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 226, 226))
+  $cream = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 236, 196))
+  $dim = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 224, 224))
+  $g.DrawString('MARIO SPORTS MIX', $fTitle, $white, 26, 16)
+  $g.DrawString('Native PC port - ready to play', $fSub, $soft, 28, 78)
+  $g.DrawString($script:heroStatusText, $fStat, $cream, 28, 108)
+  $g.DrawString($script:heroPadText, $fStat, $cream, 28, 124)
+  $g.DrawString('Settings save by themselves', $fNote, $dim, 728, 128)
+  $white.Dispose(); $soft.Dispose(); $cream.Dispose(); $dim.Dispose()
+  $fTitle.Dispose(); $fSub.Dispose(); $fStat.Dispose(); $fNote.Dispose()
+})
+$playPage.Controls.Add($hero)
+$playButton = New-FlatButton $hero 728 52 152 62 'PLAY' 'play'
+$tips.SetToolTip($playButton, 'Start the game with these settings (Enter also starts)')
 
-# The body sits between them, with fixed spots so nothing overlaps.
-$body = New-Object System.Windows.Forms.Panel
-$body.Dock = 'Fill'
-$body.BackColor = $paper
+# Graphics card
+$gfxCard = New-Card $playPage 0 192 330 210 'Graphics'
+$script:gfxDesc = New-Label $gfxCard 18 44 'Recommended - as built' 8.5 $false $muted
+$gfxSeg = New-Segmented $gfxCard 18 64 294 46 @('1x', '2x', '2.5x', '3x', '4x') @('1', '2', '5/2', '3/1', '4') $settings.picture {
+  param($v, $c)
+  $settings.picture = $v
+  foreach ($p in $pictures) { if ($p.Value -eq $v) { $script:gfxDesc.Text = $p.Desc } }
+  Save-Config
+}
+[void](New-Label $gfxCard 18 128 'Higher is sharper and heavier on the graphics card.' 8.5 $false $muted)
+[void](New-Label $gfxCard 18 148 'The game runs at 60 fps and the picture keeps its shape.' 8.5 $false $muted)
 
-# ----- Graphics and speed
-$quick = New-Section 'Graphics and speed' 14 10 372 196
-$quickGrid = New-Grid
+# Frame rate card
+$fpsCard = New-Card $playPage 342 192 280 210 'Frame rate'
+$script:fpsDesc = New-Label $fpsCard 18 44 'Normal - smooth, the game''s own timing' 8.5 $false $muted
+$script:fpsDesc.MaximumSize = New-Object System.Drawing.Size 244, 0
+$fpsSeg = New-Segmented $fpsCard 18 64 244 46 @('60', '30', 'Unlimited') @('60', '30', '0') $settings.framelimit {
+  param($v, $c)
+  $settings.framelimit = $v
+  foreach ($f in $frameRates) { if ($f.Value -eq $v) { $script:fpsDesc.Text = $f.Desc } }
+  Save-Config
+}
+[void](New-Label $fpsCard 18 128 'Unlimited runs as fast as the PC can draw;' 8.5 $false $muted)
+[void](New-Label $fpsCard 18 146 'the fps shows in the game window''s title.' 8.5 $false $muted)
 
-$pictureBox = New-Combo 200
-foreach ($option in $pictures) { [void]$pictureBox.Items.Add($option.Label) }
-Select-ComboValue $pictureBox $pictures.Value $settings.picture
-$tips.SetToolTip($pictureBox, 'Higher is sharper and heavier on the graphics card')
+# Display card
+$dispCard = New-Card $playPage 634 192 274 210 'Display and sound'
+$fullscreenBox = New-Toggle $dispCard 18 58 'Start in full screen  (F11 in game)' ($settings.fullscreen -eq 'yes') {
+  param($on)
+  if ($on) { $settings.fullscreen = 'yes' } else { $settings.fullscreen = 'no' }
+  Save-Config
+}
+$soundBox = New-Toggle $dispCard 18 98 'Sound' ($settings.sound -eq 'yes') {
+  param($on)
+  if ($on) { $settings.sound = 'yes' } else { $settings.sound = 'no' }
+  Save-Config
+}
+[void](New-Label $dispCard 18 148 'F11 or Alt+Enter switches full screen in game.' 8.5 $false $muted)
 
-$frameRateBox = New-Combo 200
-foreach ($option in $frameRates) { [void]$frameRateBox.Items.Add($option.Label) }
-Select-ComboValue $frameRateBox $frameRates.Value $settings.framelimit
-$tips.SetToolTip($frameRateBox, 'Unlimited runs as fast as the PC can draw; the fps shows in the game window title')
-
-$fullscreenBox = New-Object System.Windows.Forms.CheckBox
-$fullscreenBox.Text = 'Start in full screen  (F11 switches in the game)'
-$fullscreenBox.AutoSize = $true
-$fullscreenBox.Font = New-Font 10
-$fullscreenBox.ForeColor = $ink
-$fullscreenBox.Checked = ($settings.fullscreen -eq 'yes')
-
-$soundBox = New-Object System.Windows.Forms.CheckBox
-$soundBox.Text = 'Sound'
-$soundBox.AutoSize = $true
-$soundBox.Font = New-Font 10
-$soundBox.ForeColor = $ink
-$soundBox.Checked = ($settings.sound -eq 'yes')
-
-Add-GridRow $quickGrid 'Graphics quality' $pictureBox
-Add-GridRow $quickGrid 'Frame rate' $frameRateBox
-Add-GridWide $quickGrid $fullscreenBox
-Add-GridWide $quickGrid $soundBox
-$quick.Controls.Add($quickGrid)
-
-# ----- Saves
+# Saves card
 if (Get-Command Get-SaveBackups -ErrorAction SilentlyContinue) {
-  $saveBox = New-Section 'Saves' 14 216 372 200
-  $saveGrid = New-Grid
+  $saveCard = New-Card $playPage 0 414 560 170 'Saves' 'Keeps a backup of your save before it starts a new game'
   $script:saveChoices = @()
-  $script:saveCombo = New-Combo 230
-  $script:saveInfo = New-Object System.Windows.Forms.Label
-  $script:saveInfo.AutoSize = $false
-  $script:saveInfo.Size = New-Object System.Drawing.Size -ArgumentList 320, 38
-  $script:saveInfo.Font = New-Font 9
-  $script:saveInfo.ForeColor = $muted
-
-  $saveButton = New-Object System.Windows.Forms.Button
-  $saveButton.Text = 'Back up my save'
-  $saveButton.AutoSize = $true
-  $saveButton.FlatStyle = 'Flat'
-  $saveButton.FlatAppearance.BorderColor = $line
-  $saveButton.BackColor = $paper
-  $saveButton.ForeColor = $ink
-  $saveButton.Cursor = [System.Windows.Forms.Cursors]::Hand
+  $script:saveCombo = New-Object System.Windows.Forms.ComboBox
+  $script:saveCombo.DropDownStyle = 'DropDownList'
+  $script:saveCombo.FlatStyle = 'Flat'
+  $script:saveCombo.BackColor = $raised
+  $script:saveCombo.ForeColor = $textColor
+  $script:saveCombo.Font = New-Font 9.5
+  $script:saveCombo.Location = New-Object System.Drawing.Point 18, 68
+  $script:saveCombo.Size = New-Object System.Drawing.Size 384, 26
+  $saveCard.Controls.Add($script:saveCombo)
+  $saveButton = New-FlatButton $saveCard 414 62 128 34 'Back up my save' 'ghost'
+  $saveButton.Font = New-Font 9 $true
   $tips.SetToolTip($saveButton, 'Keeps a dated copy of the save in play\save-backups')
+  $script:saveInfo = New-Label $saveCard 18 110 'No save yet - the game makes one on its first start.' 8.5 $false $muted
 
   function Update-SaveRows([int]$keep = 0) {
     $script:saveChoices = @('current', 'fresh')
@@ -415,59 +835,491 @@ if (Get-Command Get-SaveBackups -ErrorAction SilentlyContinue) {
       [System.Windows.Forms.MessageBox]::Show($form, $_.Exception.Message, 'Mario Sports Mix') | Out-Null
     }
   })
-
   Update-SaveRows
-  Add-GridRow $saveGrid 'Start from' $script:saveCombo
-  Add-GridRow $saveGrid '' $saveButton
-  Add-GridRow $saveGrid '' $script:saveInfo
-  $saveBox.Controls.Add($saveGrid)
-  $body.Controls.Add($saveBox)
 }
 
-# ----- Remotes and controllers
-$remotes = New-Section 'Players and controllers' 398 10 368 406
-$remoteGrid = New-Grid
-$remoteNote = New-Object System.Windows.Forms.Label
-$remoteNote.AutoSize = $false
-$remoteNote.Size = New-Object System.Drawing.Size -ArgumentList 320, 56
-$remoteNote.Font = New-Font 9
-$remoteNote.ForeColor = $muted
-$remoteNote.Text = (@(
-  'Keyboard and mouse always play as Player 1.',
-  'A plugged-in gamepad (Xbox, PlayStation, Switch) joins as Player 1 too, or as the next player: up to 4 can play.'
-) -join [Environment]::NewLine)
-$noteRow = $remoteGrid.RowCount
-$remoteGrid.RowCount = $noteRow + 1
-$remoteGrid.Controls.Add($remoteNote, 0, $noteRow)
-$remoteGrid.SetColumnSpan($remoteNote, 2)
-$script:playerBoxes = @()
-for ($p = 1; $p -le 4; $p++) {
-  $box = New-Combo 200
-  foreach ($label in $attachLabels) { [void]$box.Items.Add($label) }
-  Select-ComboValue $box $attachValues $settings["player$p"]
-  $script:playerBoxes += $box
-  Add-GridRow $remoteGrid "Player $p" $box
+# Controls teaser card
+$shortCard = New-Card $playPage 572 414 336 170 'Controls'
+[void](New-Label $shortCard 18 64 'Left click = A    Right click = B' 10 $true $textColor)
+[void](New-Label $shortCard 18 90 'W A S D move    E = A    Q = shake' 10 $true $textColor)
+[void](New-Label $shortCard 18 116 'Gamepad: right stick aims, R shakes' 8.5 $false $muted)
+$editControlsLink = New-FlatButton $shortCard 18 132 188 32 'Open the controls editor' 'accent'
+$editControlsLink.Font = New-Font 9 $true
+$editControlsLink.Add_Click({ Show-Page 'controls' })
+
+# ================================================================== CONTROLLERS page
+$ctlPage = $pagePanels['controllers']
+[void](New-Label $ctlPage 0 2 'Controllers and players' 17 $true $textColor $true)
+[void](New-Label $ctlPage 0 36 'What drives each player, what is plugged into the Wii Remote, and what is connected now.' 9 $false $muted)
+
+$playersCard = New-Card $ctlPage 0 62 560 554 'Players'
+[void](New-Label $playersCard 18 46 'PLAYER 1' 9 $true $accent $true)
+[void](New-Label $playersCard 18 72 'Driven by' 9.5 $false $muted)
+$p1Seg = New-Segmented $playersCard 112 64 428 40 @('Keyboard + mouse', 'Gamepad', 'Both') @('kb', 'pad', 'both') $settings.player1source {
+  param($v, $c)
+  $settings.player1source = $v
+  Save-Config
+  Update-Status
 }
-$remotes.Controls.Add($remoteGrid)
+[void](New-Label $playersCard 18 120 'Wii remote type' 9.5 $false $muted)
+$p1AttachSeg = New-Segmented $playersCard 130 112 410 40 $attachLabels $attachValues $settings.player1 {
+  param($v, $c)
+  $settings.player1 = $v
+  Save-Config
+  Sync-AttachmentSegments
+  Update-SelectionInfo
+}
+[void](New-Label $playersCard 18 162 'The remote type decides how a controller''s buttons map to the game - see the Controls page.' 8.5 $false $muted)
+$divider = New-Object System.Windows.Forms.Panel
+$divider.Location = New-Object System.Drawing.Point 18, 196
+$divider.Size = New-Object System.Drawing.Size 524, 1
+$divider.BackColor = $lineColor
+$playersCard.Controls.Add($divider)
+[void](New-Label $playersCard 18 208 'PLAYERS 2-4' 9 $true $accent $true)
 
-$body.Controls.Add($quick)
-$body.Controls.Add($remotes)
+$script:padOnSegs = @{}
+$script:extraAttachSegs = @{}
+for ($p = 2; $p -le 4; $p++) {
+  $rowY = 234 + ($p - 2) * 88
+  [void](New-Label $playersCard 18 ($rowY + 6) "Player $p" 11 $true $textColor)
+  $onSeg = New-Segmented $playersCard 112 ($rowY) 150 38 @('Off', 'Gamepad') @('no', 'yes') $settings["player${p}pad"] {
+    param($v, $c)
+    $settings["player$($c.Player)pad"] = $v
+    Save-Config
+    Update-Status
+  } @{ Player = $p }
+  $script:padOnSegs[$p] = $onSeg
+  $attSeg = New-Segmented $playersCard 274 ($rowY) 268 38 $attachLabels $attachValues $settings["player$p"] {
+    param($v, $c)
+    $settings["player$($c.Player)"] = $v
+    Save-Config
+  } @{ Player = $p }
+  $script:extraAttachSegs[$p] = $attSeg
+  [void](New-Label $playersCard 112 ($rowY + 44) 'A controller plugged in later joins as this player.' 8 $false $muted)
+}
+[void](New-Label $playersCard 18 502 'Keyboard and mouse always play as Player 1. A gamepad joins the moment it is plugged in.' 8.5 $false $muted)
 
-$form.Controls.Add($body)
-$form.Controls.Add($helpPanel)
-$form.Controls.Add($footer)
-$form.Controls.Add($header)
-$helpPanel.Controls.Add($helpLabel)
+$padCard = New-Card $ctlPage 572 62 336 264 'Connected controllers'
+$script:padListPanel = New-Object System.Windows.Forms.Panel
+$script:padListPanel.Location = New-Object System.Drawing.Point 18, 48
+$script:padListPanel.Size = New-Object System.Drawing.Size 300, 152
+$script:padListPanel.BackColor = $panelColor
+$padCard.Controls.Add($script:padListPanel)
+$refreshPads = New-FlatButton $padCard 18 210 142 36 'Check again' 'ghost'
+$refreshPads.Font = New-Font 9 $true
+$refreshPads.Add_Click({ Refresh-Gamepads })
+
+$howCard = New-Card $ctlPage 572 336 336 280 'How to connect a controller' 'Xbox, PlayStation, Switch, or any USB / Bluetooth pad'
+$steps = @(
+  '1   Plug the controller in by USB, or pair it over Bluetooth.',
+  '2   Press a button on it once so Windows sees it.',
+  '3   Press "Check again" above - it should show up there.',
+  '4   Press PLAY. The first player that takes a gamepad gets it.'
+) -join [Environment]::NewLine
+[void](New-Label $howCard 18 74 $steps 9.5 $false $textColor)
+[void](New-Label $howCard 18 172 'Buttons work by position, so every pad plays: the right-hand face button is always A. The Controls page draws your pad the way its buttons are labelled.' 8.5 $false $muted)
+
+# ================================================================== CONTROLS page
+$cKey = $pagePanels['controls']
+[void](New-Label $cKey 0 2 'Controls' 17 $true $textColor $true)
+[void](New-Label $cKey 0 36 'Every button in the game - change the keyboard keys, and see the controller layout for each remote type.' 9 $false $muted)
+
+$keysCard = New-Card $cKey 0 62 470 554 'Keyboard and mouse'
+$resetKeys = New-FlatButton $keysCard 350 12 104 30 'Reset keys' 'ghost'
+$resetKeys.Font = New-Font 8.5 $true
+$resetKeys.Add_Click({ Reset-KeyBindings })
+$script:keysList = New-Object System.Windows.Forms.Panel
+$script:keysList.Location = New-Object System.Drawing.Point 14, 46
+$script:keysList.Size = New-Object System.Drawing.Size 442, 496
+$script:keysList.BackColor = $panelColor
+$script:keysList.AutoScroll = $true
+$keysCard.Controls.Add($script:keysList)
+
+$script:keyCapPanels = @{}
+$script:captureControl = $null
+$listY = 4
+$lastGroup = ''
+foreach ($def in $keyDefs) {
+  if ($def.Group -ne $lastGroup) {
+    [void](New-Label $script:keysList 8 $listY $def.Group.ToUpper() 8.5 $true $accent $true)
+    $listY += 24
+    $lastGroup = $def.Group
+  }
+  $row = New-Object System.Windows.Forms.Panel
+  $row.Location = New-Object System.Drawing.Point 6, $listY
+  $row.Size = New-Object System.Drawing.Size 414, 38
+  $row.BackColor = $raised
+  Set-Round $row 9
+  $script:keysList.Controls.Add($row)
+  [void](New-Label $row 12 4 $def.Label 9.5 $true $textColor)
+  [void](New-Label $row 12 21 $def.Desc 8 $false $muted)
+  $caps = New-Object System.Windows.Forms.Panel
+  $caps.Location = New-Object System.Drawing.Point 232, 6
+  $caps.Size = New-Object System.Drawing.Size 114, 26
+  $caps.BackColor = $raised
+  $row.Controls.Add($caps)
+  $script:keyCapPanels[$def.Name] = $caps
+  $change = New-Object System.Windows.Forms.Button
+  $change.Text = 'Change'
+  $change.Tag = $def.Name
+  $change.FlatStyle = 'Flat'
+  $change.FlatAppearance.BorderColor = $lineColor
+  $change.BackColor = $raised
+  $change.ForeColor = $textColor
+  $change.Font = New-Font 8.5 $true
+  $change.Cursor = [System.Windows.Forms.Cursors]::Hand
+  $change.Location = New-Object System.Drawing.Point 354, 4
+  $change.Size = New-Object System.Drawing.Size 52, 30
+  Set-Round $change 8
+  $change.Add_Click({ Start-KeyCapture ([string]$this.Tag) })
+  $row.Controls.Add($change)
+  $listY += 42
+}
+[void](New-Label $script:keysList 8 ($listY + 2) 'Mouse: left click = A, right click = B (always, in the game).' 8.5 $false $muted)
+
+function Refresh-KeyRow([string]$control) {
+  $caps = $script:keyCapPanels[$control]
+  $caps.Controls.Clear()
+  $value = Get-KeysFor $control
+  $x = 0
+  foreach ($part in ($value -split ',')) {
+    $k = $part.Trim()
+    if (-not $k) { continue }
+    $cap = New-Object System.Windows.Forms.Label
+    $cap.Text = Format-KeyName $k
+    $cap.AutoSize = $true
+    $cap.Font = New-Font 8.5 $true
+    $cap.BackColor = $chipColor
+    $cap.ForeColor = $textColor
+    $cap.Padding = New-Object System.Windows.Forms.Padding -ArgumentList 6, 3, 6, 3
+    $cap.Location = New-Object System.Drawing.Point $x, 0
+    $caps.Controls.Add($cap)
+    $x += $cap.PreferredWidth + 4
+    if ($x -gt 108) { break }
+  }
+}
+
+foreach ($def in $keyDefs) { Refresh-KeyRow $def.Name }
+
+function Set-ControlKey([string]$control, [string]$name) {
+  $script:keyValues[$control] = $name
+  Set-ControllerSetting 'keys' $control $name
+  Refresh-KeyRow $control
+}
+
+function Start-KeyCapture([string]$control) {
+  if ($script:captureControl) { Stop-KeyCapture }
+  $script:captureControl = $control
+  $script:capturePrevAccept = $form.AcceptButton
+  $script:capturePrevCancel = $form.CancelButton
+  $form.AcceptButton = $null
+  $form.CancelButton = $null
+  $caps = $script:keyCapPanels[$control]
+  $caps.Controls.Clear()
+  $script:captureHint = New-Object System.Windows.Forms.Label
+  $script:captureHint.Text = 'Press a key...'
+  $script:captureHint.AutoSize = $true
+  $script:captureHint.Font = New-Font 8 $true
+  $script:captureHint.ForeColor = $gold
+  $script:captureHint.BackColor = $raised
+  $caps.Controls.Add($script:captureHint)
+  $form.ActiveControl = $null
+  $form.Activate()
+  $form.Focus()
+}
+
+function Stop-KeyCapture {
+  if (-not $script:captureControl) { return }
+  $control = $script:captureControl
+  $script:captureControl = $null
+  $form.AcceptButton = $script:capturePrevAccept
+  $form.CancelButton = $script:capturePrevCancel
+  Refresh-KeyRow $control
+}
+
+function Reset-KeyBindings {
+  foreach ($def in $keyDefs) {
+    $script:keyValues[$def.Name] = $keyDefaults[$def.Name]
+    Set-ControllerSetting 'keys' $def.Name $keyDefaults[$def.Name]
+    Refresh-KeyRow $def.Name
+  }
+}
+
+# The drawing of a controller, labelled the way its family prints its buttons.
+function Draw-Gamepad($g, [int]$w, [int]$h, [string]$family) {
+  $lbl = Get-FamilyLabels $family
+  $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+  $bodyBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(46, 56, 78))
+  $edgePen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(86, 102, 134)), 2
+  $darkBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(24, 29, 40))
+  $btnBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(64, 78, 106))
+  $hotBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(224, 36, 44))
+  $txt = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::White)
+  $syms = New-Object System.Drawing.StringFormat
+  $syms.Alignment = 'Center'
+  $syms.LineAlignment = 'Center'
+  $small = New-Font 7.5 $true
+  $tiny = New-Font 6.5 $true
+  # Grips first, then the body over them so the shape reads as one controller.
+  $g.FillEllipse($bodyBrush, 30, 54, 92, 118)
+  $g.FillEllipse($bodyBrush, ($w - 122), 54, 92, 118)
+  $center = New-RoundPath 54 14 ([single]($w - 108)) ([single]92) ([single]36)
+  $g.FillPath($bodyBrush, $center)
+  $g.DrawPath($edgePen, $center)
+  $center.Dispose()
+  # Triggers behind the shoulders.
+  $tl = New-RoundPath 56 2 58 16 8
+  $tr = New-RoundPath ([single]($w - 114)) 2 58 16 8
+  $g.FillPath($btnBrush, $tl)
+  $g.FillPath($btnBrush, $tr)
+  $g.DrawString($lbl.TriggerL, $tiny, $txt, (New-Object System.Drawing.RectangleF 56, 2, 58, 16), $syms)
+  $g.DrawString($lbl.TriggerR, $tiny, $txt, (New-Object System.Drawing.RectangleF ($w - 114), 2, 58, 16), $syms)
+  $tl.Dispose()
+  $tr.Dispose()
+  # Shoulders.
+  $sl = New-RoundPath 56 22 62 20 9
+  $sr = New-RoundPath ([single]($w - 118)) 22 62 20 9
+  $g.FillPath($btnBrush, $sl)
+  $g.FillPath($btnBrush, $sr)
+  $g.DrawPath($edgePen, $sl)
+  $g.DrawPath($edgePen, $sr)
+  $g.DrawString($lbl.ShoulderL, $small, $txt, (New-Object System.Drawing.RectangleF 56, 22, 62, 20), $syms)
+  $g.DrawString($lbl.ShoulderR, $small, $txt, (New-Object System.Drawing.RectangleF ($w - 118), 22, 62, 20), $syms)
+  $sl.Dispose()
+  $sr.Dispose()
+  # Centre: guide, back and start.
+  $g.FillEllipse($btnBrush, ($w / 2 - 12), 30, 24, 16)
+  $g.DrawString($lbl.Guide, $tiny, $txt, (New-Object System.Drawing.RectangleF ($w / 2 - 12), 30, 24, 16), $syms)
+  $bk = New-RoundPath ([single]($w / 2 - 56)) 54 34 16 8
+  $st = New-RoundPath ([single]($w / 2 + 22)) 54 34 16 8
+  $g.FillPath($btnBrush, $bk)
+  $g.FillPath($btnBrush, $st)
+  $bk.Dispose()
+  $st.Dispose()
+  $g.DrawString($lbl.Back, $tiny, $txt, (New-Object System.Drawing.RectangleF ($w / 2 - 56), 54, 34, 16), $syms)
+  $g.DrawString($lbl.Start, $tiny, $txt, (New-Object System.Drawing.RectangleF ($w / 2 + 22), 54, 34, 16), $syms)
+  # Left stick (higher) and right stick (lower).
+  $g.FillEllipse($darkBrush, 128, 58, 40, 40)
+  $g.DrawEllipse($edgePen, 128, 58, 40, 40)
+  $g.FillEllipse($btnBrush, 136, 66, 24, 24)
+  $g.FillEllipse($darkBrush, ($w / 2 + 44), 78, 40, 40)
+  $g.DrawEllipse($edgePen, ($w / 2 + 44), 78, 40, 40)
+  $g.FillEllipse($btnBrush, ($w / 2 + 52), 86, 24, 24)
+  # D-pad.
+  $dx = 30
+  $dy = 82
+  $h1 = New-RoundPath $dx ($dy + 16) 52 14 5
+  $v1 = New-RoundPath ($dx + 19) $dy 14 48 5
+  $g.FillPath($btnBrush, $h1)
+  $g.FillPath($btnBrush, $v1)
+  $g.DrawPath($edgePen, $h1)
+  $g.DrawPath($edgePen, $v1)
+  $h1.Dispose()
+  $v1.Dispose()
+  # Face buttons in their diamond.
+  $fx = $w - 74
+  $fy = 64
+  $spots = @(
+    @{ Label = $lbl.FaceTop; X = $fx; Y = $fy - 26 },
+    @{ Label = $lbl.FaceRight; X = $fx + 26; Y = $fy },
+    @{ Label = $lbl.FaceDown; X = $fx; Y = $fy + 26 },
+    @{ Label = $lbl.FaceLeft; X = $fx - 26; Y = $fy }
+  )
+  foreach ($sp in $spots) {
+    $g.FillEllipse($hotBrush, ($sp.X - 13), ($sp.Y - 13), 26, 26)
+    $g.DrawString([string]$sp.Label, $small, $txt, (New-Object System.Drawing.RectangleF ($sp.X - 13), ($sp.Y - 13), 26, 26), $syms)
+  }
+  $bodyBrush.Dispose()
+  $edgePen.Dispose()
+  $darkBrush.Dispose()
+  $btnBrush.Dispose()
+  $hotBrush.Dispose()
+  $txt.Dispose()
+  $syms.Dispose()
+  $small.Dispose()
+  $tiny.Dispose()
+}
+
+$padCard2 = New-Card $cKey 482 62 422 554 'Gamepad layout'
+[void](New-Label $padCard2 18 46 'Wii remote type' 9 $false $muted)
+$layoutSeg = New-Segmented $padCard2 130 40 274 38 @('Nunchuk', 'Wii Remote', 'Classic') $attachValues $settings.player1 {
+  param($v, $c)
+  $settings.player1 = $v
+  Save-Config
+  Sync-AttachmentSegments
+  Update-SelectionInfo
+}
+[void](New-Label $padCard2 18 92 'Pad buttons' 9 $false $muted)
+$familySeg = New-Segmented $padCard2 108 86 296 38 @('Auto', 'Xbox', 'PlayStation', 'Switch') @('auto', 'xbox', 'playstation', 'switch') $settings.padfamily {
+  param($v, $c)
+  $settings.padfamily = $v
+  Save-Config
+  Update-SelectionInfo
+}
+$script:padDiagram = New-Object System.Windows.Forms.Panel
+$script:padDiagram.Location = New-Object System.Drawing.Point 16, 134
+$script:padDiagram.Size = New-Object System.Drawing.Size 390, 184
+$script:padDiagram.BackColor = $panelColor
+$script:padDiagram.Add_Paint({
+  param($s, $e)
+  Draw-Gamepad $e.Graphics $s.Width $s.Height (Get-EffectiveFamily)
+})
+$padCard2.Controls.Add($script:padDiagram)
+$script:padLegend = New-Object System.Windows.Forms.Panel
+$script:padLegend.Location = New-Object System.Drawing.Point 16, 324
+$script:padLegend.Size = New-Object System.Drawing.Size 390, 218
+$script:padLegend.BackColor = $panelColor
+$padCard2.Controls.Add($script:padLegend)
+
+function Update-PadLegend {
+  $script:padLegend.Controls.Clear()
+  $family = Get-EffectiveFamily
+  $lbl = Get-FamilyLabels $family
+  $classic = ($settings.player1 -eq 'classic')
+  $y = 0
+  foreach ($row in $padControls) {
+    $glyph = [string]$lbl[$row.Face]
+    $action = $row.Remote
+    if ($classic) { $action = $row.Classic }
+    $chip = New-Object System.Windows.Forms.Label
+    $chip.Text = $glyph
+    $chip.AutoSize = $true
+    $chip.Font = New-Font 8 $true
+    $chip.BackColor = $raised
+    $chip.ForeColor = $textColor
+    $chip.Padding = New-Object System.Windows.Forms.Padding -ArgumentList 6, 1, 6, 1
+    $chip.Location = New-Object System.Drawing.Point 0, $y
+    $script:padLegend.Controls.Add($chip)
+    $txt = New-Object System.Windows.Forms.Label
+    $txt.Text = $action
+    $txt.AutoSize = $true
+    $txt.Font = New-Font 8.5
+    $txt.ForeColor = $muted
+    $txt.BackColor = $panelColor
+    $txt.Location = New-Object System.Drawing.Point 100, ($y + 1)
+    $script:padLegend.Controls.Add($txt)
+    $y += 15
+  }
+  $moveTxt = 'Move (Nunchuk stick)'
+  $aimTxt = 'Aim the pointer; click recentres'
+  if ($classic) { $moveTxt = 'Left stick (Classic)'; $aimTxt = 'Right stick (Classic)' }
+  [void](New-Label $script:padLegend 0 ($y + 2) 'Left stick' 8 $true $textColor)
+  [void](New-Label $script:padLegend 100 ($y + 2) $moveTxt 8.5 $false $muted)
+  [void](New-Label $script:padLegend 0 ($y + 18) 'Right stick' 8 $true $textColor)
+  [void](New-Label $script:padLegend 100 ($y + 18) $aimTxt 8.5 $false $muted)
+}
+
+function Sync-AttachmentSegments {
+  # Keep both remote-type selectors (Controllers page and Controls page) showing one value.
+  $v = $settings.player1
+  if ($p1AttachSeg) { $p1AttachSeg.Tag.Selected = $v; Update-Segmented $p1AttachSeg }
+  if ($layoutSeg) { $layoutSeg.Tag.Selected = $v; Update-Segmented $layoutSeg }
+}
+
+# ------------------------------------------------------------------ live updates
+
+function Update-SelectionInfo {
+  $script:padDiagram.Invalidate()
+  Update-PadLegend
+}
+
+function Update-PadList {
+  $script:padListPanel.Controls.Clear()
+  if ($script:detected.Count -eq 0) {
+    [void](New-Label $script:padListPanel 0 4 'No controller found' 10 $true $textColor)
+    [void](New-Label $script:padListPanel 0 28 "Plug one in (USB or Bluetooth) and press a button on it, then 'Check again'." 8.5 $false $muted)
+    return
+  }
+  $y = 0
+  foreach ($pad in $script:detected) {
+    $fam = Get-FamilyLabels $pad.Family
+    $chip = New-Object System.Windows.Forms.Label
+    $chip.Text = $fam.Name
+    $chip.AutoSize = $true
+    $chip.Font = New-Font 8 $true
+    $chip.BackColor = $accent
+    $chip.ForeColor = [System.Drawing.Color]::White
+    $chip.Padding = New-Object System.Windows.Forms.Padding -ArgumentList 6, 2, 6, 2
+    $chip.Location = New-Object System.Drawing.Point 0, $y
+    $script:padListPanel.Controls.Add($chip)
+    $name = New-Object System.Windows.Forms.Label
+    $name.Text = $pad.Name
+    $name.AutoSize = $false
+    $name.Size = New-Object System.Drawing.Size 212, 18
+    $name.AutoEllipsis = $true
+    $name.Font = New-Font 9
+    $name.ForeColor = $textColor
+    $name.BackColor = $panelColor
+    $name.Location = New-Object System.Drawing.Point 86, ($y + 2)
+    $script:padListPanel.Controls.Add($name)
+    $y += 30
+    if ($y -gt 140) { break }
+  }
+}
+
+function Update-Status {
+  $kb = ($settings.player1source -ne 'pad')
+  if ($settings.player1source -eq 'kb') { $script:heroStatusText = 'Ready - keyboard and mouse' }
+  elseif ($settings.player1source -eq 'pad') { $script:heroStatusText = 'Ready - gamepad' }
+  else { $script:heroStatusText = 'Ready - keyboard, mouse and gamepad' }
+  if (-not $kb) { $script:heroStatusText = 'Ready - gamepad' }
+  if ($script:detected.Count -gt 0) {
+    $script:heroPadText = 'Controller: ' + $script:detected[0].Name
+  } else {
+    $script:heroPadText = 'No controller connected - plug one in on the Controllers page'
+  }
+  $script:hero.Invalidate()
+}
+
+function Refresh-Gamepads {
+  $script:detected = @(Get-Gamepads)
+  Update-PadList
+  Update-Status
+  Update-SelectionInfo
+}
+
+function Show-Page([string]$name) {
+  if ($script:captureControl) { Stop-KeyCapture }
+  if (-not $pagePanels.ContainsKey($name)) { $name = 'play' }
+  foreach ($k in $pagePanels.Keys) { $pagePanels[$k].Visible = ($k -eq $name) }
+  foreach ($k in $script:navButtons.Keys) {
+    $b = $script:navButtons[$k]
+    if ($k -eq $name) {
+      $b.BackColor = $raised
+      $b.ForeColor = [System.Drawing.Color]::White
+    } else {
+      $b.BackColor = $sidebar.BackColor
+      $b.ForeColor = $muted
+    }
+  }
+}
+
+# ------------------------------------------------------------------ starting the game
+
+function Start-Game {
+  $exe = Join-Path $play 'wii-recomp.exe'
+  if (-not (Test-Path $exe)) { throw "wii-recomp.exe isn't here. Run scripts\setup-windows.ps1 -Fetch first." }
+  $game = Get-ChildItem (Join-Path $play 'games') -Filter '*.wrd' -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $game) { throw 'No game image in games\. Run scripts\setup-windows.ps1 -Fetch first.' }
+
+  # The runtime's switches: WII_RECOMP_SCALE picks the picture's size, WII_RECOMP_FULLSCREEN
+  # any value but 0 starts full screen, and WII_RECOMP_MUTE is read as "set at all" -- so
+  # it is removed from the environment when the sound should play.
+  $env:WII_RECOMP_SCALE = $settings.picture
+  if ($settings.fullscreen -eq 'yes') { $env:WII_RECOMP_FULLSCREEN = '1' }
+  else { Remove-Item Env:\WII_RECOMP_FULLSCREEN -ErrorAction SilentlyContinue }
+  if ($settings.sound -eq 'no') { $env:WII_RECOMP_MUTE = '1' }
+  else { Remove-Item Env:\WII_RECOMP_MUTE -ErrorAction SilentlyContinue }
+  # The frame-rate cap and unlock (vi.c); with it set the window's title shows the fps
+  # and frame time each second (gx_draw.c, window.c).
+  $env:WII_RECOMP_FPS_LIMIT = $settings.framelimit
+
+  Start-Process -FilePath $exe -ArgumentList "games\$($game.Name)" -WorkingDirectory $play
+}
 
 $playButton.Add_Click({
   try {
-    $settings.picture = $pictures[$pictureBox.SelectedIndex].Value
-    $settings.fullscreen = if ($fullscreenBox.Checked) { 'yes' } else { 'no' }
-    $settings.sound = if ($soundBox.Checked) { 'yes' } else { 'no' }
-    $settings.framelimit = $frameRates[$frameRateBox.SelectedIndex].Value
-    for ($p = 1; $p -le 4; $p++) {
-      $settings["player$p"] = $attachValues[$script:playerBoxes[$p - 1].SelectedIndex]
-    }
+    if ($script:captureControl) { Stop-KeyCapture }
     Save-Config
     Apply-Controllers
     if ($script:saveCombo) {
@@ -483,45 +1335,44 @@ $playButton.Add_Click({
 
 $closeButton.Add_Click({ $form.Close() })
 
-$controlsButton.Add_Click({
-  $text = @(
-    'Keyboard and mouse (always ready for Player 1)',
-    '  Mouse                    Aim / pointer',
-    '  Left click or E/Enter    A: confirm, pass, shoot',
-    '  Right click or Backspace B: cancel, back',
-    '  W A S D or arrows        Move',
-    '  Q                        Shake the remote: super shot, recover balance',
-    '  1 / 2                    Buttons 1 and 2',
-    '  = / -                    Plus / minus',
-    '  H                        Home',
-    '  C / Z                    Nunchuk C / Z',
-    '  X, C, Z, V               Classic Controller L, R, ZL, ZR',
-    '  F2 / F3                  Next attachment / MotionPlus',
-    '  Space                    Balance Board',
-    '  F11 or Alt+Enter         Full screen',
-    '',
-    'Gamepad (Xbox, PlayStation, Switch, any SDL3 controller)',
-    '  Left stick               Move',
-    '  Right stick              Aim (click the right stick to recenter)',
-    '  Right face button        A: confirm, pass, shoot',
-    '  Bottom face or ZR        B: cancel, back',
-    '  R shoulder               Shake the remote: super shot, recover balance',
-    '  Left / top face          Buttons 1 / 2',
-    '  L shoulder / ZL          Nunchuk C / Z',
-    '  D-pad                    D-pad',
-    '  Start / Back             Plus / minus',
-    '  Guide / Home             Home',
-    '',
-    'Every key can be changed in play\controllers.ini.'
-  ) -join [Environment]::NewLine
-  [System.Windows.Forms.MessageBox]::Show($form, $text, 'Mario Sports Mix controls') | Out-Null
+# The key capture: while a row says "Press a key...", the next key pressed becomes that
+# binding (Esc cancels, Del clears it to none).
+$form.Add_KeyDown({
+  param($s, $e)
+  if (-not $script:captureControl) { return }
+  $e.Handled = $true
+  $e.SuppressKeyPress = $true
+  if ($e.KeyCode -eq [System.Windows.Forms.Keys]::Escape) { Stop-KeyCapture; return }
+  if ($e.KeyCode -eq [System.Windows.Forms.Keys]::Delete) { Set-ControlKey $script:captureControl 'none'; Stop-KeyCapture; return }
+  $name = KeyToRuntimeName $e.KeyCode
+  if (-not $name) {
+    $script:captureHint.Text = 'Not a key the game knows'
+    return
+  }
+  Set-ControlKey $script:captureControl $name
+  Stop-KeyCapture
 })
+
+# ------------------------------------------------------------------ first paint, selftest
 
 $form.AcceptButton = $playButton
 $form.CancelButton = $closeButton
+foreach ($p in $pictures) { if ($p.Value -eq $settings.picture) { $script:gfxDesc.Text = $p.Desc } }
+foreach ($f in $frameRates) { if ($f.Value -eq $settings.framelimit) { $script:fpsDesc.Text = $f.Desc } }
+Refresh-Gamepads
+Sync-AttachmentSegments
+Update-SelectionInfo
+Show-Page 'play'
+if ($SelfTest -and $Page) { Show-Page $Page }
+if ($SelfTest -and $KeyEdit) {
+  $parts = $KeyEdit -split '=', 2
+  if ($parts.Count -eq 2 -and $script:keyValues.ContainsKey($parts[0].Trim())) {
+    Set-ControlKey $parts[0].Trim() $parts[1].Trim()
+  }
+}
+if ($SelfTest -and ($Page -eq 'controls')) { Update-SelectionInfo }
 
 $form.Add_Shown({
-  $playButton.Focus()
   if ($SelfTest) {
     # The picture and the summary are what the window really shows, after loading the
     # settings file, so a test can tell a broken window or a missed setting from a good one.
@@ -534,10 +1385,12 @@ $form.Add_Shown({
       if ($Shot) { $bmp.Save($Shot, [System.Drawing.Imaging.ImageFormat]::Png) }
       $bmp.Dispose()
       $players = @()
-      foreach ($box in $script:playerBoxes) { $players += $attachValues[$box.SelectedIndex] }
-      $summary = "selftest: ok picture={0} framelimit={1} fullscreen={2} sound={3} players={4} size={5}x{6}" -f `
-        $pictures[$pictureBox.SelectedIndex].Value, $frameRates[$frameRateBox.SelectedIndex].Value, $fullscreenBox.Checked, $soundBox.Checked,
-        ($players -join ','), $form.Width, $form.Height
+      for ($p = 1; $p -le 4; $p++) { $players += $settings["player$p"] }
+      $familyShown = Get-EffectiveFamily
+      $summary = "selftest: ok picture={0} framelimit={1} fullscreen={2} sound={3} players={4} size={5}x{6} p1source={7} p2on={8},{9},{10} padfamily={11} keys={12} key_a={13} page={14}" -f `
+        $settings.picture, $settings.framelimit, ($settings.fullscreen -eq 'yes'), ($settings.sound -eq 'yes'),
+        ($players -join ','), $form.Width, $form.Height, $settings.player1source, $settings.player2pad, $settings.player3pad,
+        $settings.player4pad, $familyShown, $keyDefs.Count, (Get-KeysFor 'a'), $Page
       if ($Shot) { Set-Content -LiteralPath ($Shot + '.txt') -Value $summary -Encoding ASCII }
       Write-Output $summary
     } catch {
@@ -548,4 +1401,5 @@ $form.Add_Shown({
     $form.Close()
   }
 })
+
 $form.ShowDialog() | Out-Null

@@ -21,7 +21,7 @@ scripts and is public so GitHub Actions runs free (the private repo's minutes ar
   menu buttons, the tutorial and how-to-play button textures and the icon fonts the HUD and
   messages use) as the PC key that does the job: A is the left mouse button, B the right,
   and the keyboard for the rest (see `scripts/controllers.ini`). The files are repacked with
-  `n.exe` from MSM-Deluxe-Tools. The launcher's **All controls...** button (and `launch.sh`'s
+  `n.exe` from MSM-Deluxe-Tools. The launcher's **Controls** page (and `launch.sh`'s
   Controls help) lists both the keyboard/mouse and controller bindings; the motion actions
   ("shake the Wii Remote": super shots, recovering balance) are **Q** on the keyboard and
   the **R shoulder** on a controller.
@@ -41,11 +41,17 @@ scripts and is public so GitHub Actions runs free (the private repo's minutes ar
   each second. `vi.c`, `gx_fifo.c`, `gx_draw.c` and `window.c` are patched by
   `scripts/patch-runtime.py`; the play test also boots 45 s unlocked and 25 s capped at
   30 fps, and reports each run's highest fps in `fps.txt` (the 30 fps cap must hold).
-- **First time?** Double-click `play\Play.bat` (or `play\Launch.bat`): one window opens —
-  leave the settings alone and press the green **PLAY** button. Mouse and keyboard already
-  work, and the main keys are printed in the window (full list under **All controls...**).
-  The Windows job checks the launcher in real Windows PowerShell 5.1 and publishes a
-  picture of the window to `playtest` (`launcher.png`).
+- **First time?** Double-click `play\Play.bat` (or `play\Launch.bat`): one dark window
+  opens with the big **PLAY** button, a **Controllers** page and a **Controls** page.
+  Mouse and keyboard already work. On **Controllers** pick what drives each player
+  (keyboard + mouse, gamepad, or both), the Wii remote type, and check which pads Windows
+  sees; on **Controls** every game button is listed with its key: press **Change** and
+  the next key pressed becomes the binding (Esc cancels, Del clears it), and the gamepad
+  drawing shows the layout for the chosen remote type and pad family (Xbox, PlayStation,
+  Switch or auto-detected) - pad buttons map by position, so every controller works.
+  The Windows job checks the launcher in real Windows PowerShell 5.1 and publishes
+  pictures of every page to `playtest` (`launcher.png`, `launcher-settings.png`,
+  `launcher-controllers.png`, `launcher-controls.png`).
 - **Save backups, restore and slots**: the launcher (`Launch.bat` / `launch.sh`) has Save
   data rows: it lists the game's saves, backs them up with timestamps into
   `play/save-backups/`, restores any backup, and starts from a chosen backup or from a fresh

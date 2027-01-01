@@ -1,6 +1,8 @@
 # Checks the launcher the way a player's PC runs it: Windows PowerShell 5.1 (what Launch.bat
 # starts), building the window with -SelfTest, keeping pictures of it and reading back the
-# choices it shows - once with no settings file (the defaults) and once with settings set.
+# choices it shows: the play page with no settings file (the defaults) and with settings
+# set, the controllers page, and the controls page with a changed key written to
+# controllers.ini.
 #
 #   powershell -NoProfile -File scripts\launcher\test-launcher.ps1
 param([string]$Out = 'build\launcher')
@@ -13,18 +15,22 @@ New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item "$here\scripts\launcher\Launch.ps1" $stage
 Copy-Item "$here\scripts\launcher\Launch.bat" $stage
 Copy-Item "$here\scripts\Saves.ps1" $stage
+Copy-Item "$here\scripts\controllers.ini" (Join-Path $stage 'controllers.ini')
 
 $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 if (-not (Test-Path $ps)) { throw "Windows PowerShell 5.1 not found at $ps" }
 $launcher = Join-Path $stage 'Launch.ps1'
 
-function Invoke-SelfTest([string]$name, [string]$ini) {
+function Invoke-SelfTest([string]$name, [string]$ini, [string]$page = '', [string]$keyEdit = '') {
   $iniPath = Join-Path $stage 'launcher.ini'
   if ($ini) { Set-Content $iniPath $ini -Encoding ASCII } elseif (Test-Path $iniPath) { Remove-Item $iniPath -Force }
   $png = Join-Path $stage "$name.png"
   $result = "$png.txt"
   if (Test-Path $result) { Remove-Item $result -Force }
-  $log = @(& $ps -NoProfile -ExecutionPolicy Bypass -File $launcher -SelfTest -Shot $png 2>&1 | ForEach-Object { "$_" })
+  $psArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $launcher, '-SelfTest', '-Shot', $png)
+  if ($page) { $psArgs += @('-Page', $page) }
+  if ($keyEdit) { $psArgs += @('-KeyEdit', $keyEdit) }
+  $log = @(& $ps @psArgs 2>&1 | ForEach-Object { "$_" })
   $code = $LASTEXITCODE
   $log | ForEach-Object { Write-Host $_ }
   if ($code) { throw "launcher -SelfTest ($name) exited with code $code" }
@@ -43,6 +49,9 @@ $defaults = Invoke-SelfTest 'launcher' ''
 if ($defaults -notmatch 'picture=3/1 framelimit=60 fullscreen=False sound=True players=nunchuk,nunchuk,nunchuk,nunchuk') {
   throw "defaults not as built: $defaults"
 }
+if ($defaults -notmatch 'p1source=both') { throw "default player 1 source not as built: $defaults" }
+if ($defaults -notmatch 'p2on=yes,yes,yes') { throw "default players 2-4 not as built: $defaults" }
+if ($defaults -notmatch 'keys=29') { throw "default key count not as built: $defaults" }
 
 $ini = @(
   'picture = 4',
@@ -59,6 +68,15 @@ if ($chosen -notmatch 'picture=4 framelimit=0 fullscreen=True sound=False player
   throw "settings not loaded: $chosen"
 }
 Remove-Item (Join-Path $stage 'launcher.ini') -Force
+
+$ctl = Invoke-SelfTest 'launcher-controllers' '' 'controllers'
+if ($ctl -notmatch 'page=controllers') { throw "controllers page not shown: $ctl" }
+
+$keys = Invoke-SelfTest 'launcher-controls' '' 'controls' 'a=r'
+if ($keys -notmatch 'page=controls' -or $keys -notmatch 'key_a=r') { throw "controls page not shown with the new key: $keys" }
+$iniLines = Get-Content (Join-Path $stage 'controllers.ini')
+if (-not ($iniLines | Where-Object { $_ -match '^a\s*=\s*r\s*$' })) { throw 'controllers.ini has no a = r after -KeyEdit' }
+if (-not ($iniLines | Where-Object { $_ -match '^b\s*=\s*backspace\s*$' })) { throw 'controllers.ini lost another key binding' }
 
 # The starters must open the launcher, and play\Play.bat (when the build made one) too.
 $launchBat = Get-Content (Join-Path $stage 'Launch.bat') -Raw
