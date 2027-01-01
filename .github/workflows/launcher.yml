@@ -1,0 +1,59 @@
+name: Launcher test
+
+# Fast check of the launcher alone (about a minute): Windows PowerShell 5.1 builds the
+# window with -SelfTest, keeps pictures of every page and checks the settings it writes.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/launcher.yml'
+      - 'scripts/launcher/**'
+      - 'scripts/Saves.ps1'
+      - 'scripts/controllers.ini'
+
+permissions:
+  contents: write
+
+jobs:
+  launcher:
+    name: Launcher window test
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the launcher (Windows PowerShell 5.1)
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/launcher/test-launcher.ps1
+
+      - name: Upload the launcher pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-pictures
+          path: build/launcher/
+          if-no-files-found: ignore
+
+      - name: Publish the launcher pictures
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = @()
+          if (Test-Path build\launcher) {
+            foreach ($f in Get-ChildItem build\launcher -File) {
+              if ($f.Extension -in '.png', '.txt') { $files += $f.FullName }
+            }
+          }
+          if ($files.Count -gt 0) {
+            gh release view playtest *> $null
+            if ($LASTEXITCODE -ne 0) { gh release create playtest --title "Play-test screenshots" --notes "Play-test shots and test outputs." *> $null }
+            for ($i = 0; $i -lt 3; $i++) {
+              gh release upload playtest @files --clobber
+              if ($LASTEXITCODE -eq 0) { break }
+              Start-Sleep -Seconds 5
+            }
+          }
+          exit 0
