@@ -11,6 +11,8 @@ on:
       - '.github/workflows/saves.yml'
       - 'runtime-extra/hd_textures.c'
       - 'scripts/patch-runtime.py'
+      - 'scripts/launcher/Launch.ps1'
+      - 'scripts/launcher/launch.sh'
       - 'scripts/Saves.ps1'
       - 'scripts/saves-cli.ps1'
       - 'scripts/saves.py'

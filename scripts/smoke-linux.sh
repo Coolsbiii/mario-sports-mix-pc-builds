@@ -193,6 +193,15 @@ wait "$GAME_PID" || true
       timeout -k 5 45s ./wii-recomp "games/$ID.wrd"
 ) > smoke/unlocked.log 2>&1 || true
 
+# Frame-rate cap check (WII_RECOMP_FPS_LIMIT=30): a short run must hold the game at about
+# 30 fps and stay up, so the 30 fps choice is checked as well as 60 and unlimited.
+(
+  cd play
+  env -u WII_RECOMP_FRAMES_UNHELD -u WII_RECOMP_SHOW_AT_ONCE -u WII_RECOMP_FRAME_LOG -u WII_RECOMP_CONTROL \
+      WII_RECOMP_FPS_LIMIT=30 WII_RECOMP_FPS_LOG=1 \
+      timeout -k 5 25s ./wii-recomp "games/$ID.wrd"
+) > smoke/limited.log 2>&1 || true
+
 echo "--- run log highlights:"
 grep -E "drive:|title |running from|vi:|panic|fatal|crash|stop:" smoke/run.log | head -20 || true
 echo "--- last lines:"
@@ -219,6 +228,9 @@ grep -a '^unsupported' smoke/run.log | sort | uniq -c > smoke/unsupported.txt ||
   UNLOCKED_MAX=$( (grep -a '^fps ' smoke/unlocked.log || true) | awk '{ v=$2+0; if (v>m) m=v } END { printf "%.1f", m+0 }')
   printf 'unlocked run (WII_RECOMP_FPS_LIMIT=0, 45 s): max fps %s, %s\n' "$UNLOCKED_MAX" \
     "$(grep -aq 'vi: frame rate unlocked' smoke/unlocked.log && echo 'unlock started' || echo 'NO unlock line')"
+  LIMITED_MAX=$( (grep -a '^fps ' smoke/limited.log || true) | awk '{ v=$2+0; if (v>m) m=v } END { printf "%.1f", m+0 }')
+  printf '30 fps run (WII_RECOMP_FPS_LIMIT=30, 25 s): max fps %s, %s\n' "$LIMITED_MAX" \
+    "$(grep -aq 'vi: frame rate limited to 30' smoke/limited.log && echo 'cap started' || echo 'NO cap line')"
 } | tee smoke/fps.txt
 echo "--- frame rate:"
 cat smoke/fps.txt
@@ -238,6 +250,17 @@ if grep -aqE "game panic|game fatal error" smoke/unlocked.log; then
   exit 1
 fi
 grep -aq 'vi: frame rate unlocked' smoke/unlocked.log || { echo "FAIL: the frame-rate unlock did not start"; exit 1; }
+UNLOCKED_MAX=$( (grep -a '^fps ' smoke/unlocked.log || true) | awk '{ v=$2+0; if (v>m) m=v } END { printf "%.1f", m+0 }')
+awk -v m="$UNLOCKED_MAX" 'BEGIN { exit !(m + 0 > 60) }' || { echo "FAIL: the unlocked run never passed 60 fps (max $UNLOCKED_MAX)"; exit 1; }
+if grep -aqE "game panic|game fatal error" smoke/limited.log; then
+  echo "FAIL: the 30 fps run reported an error (see smoke/limited.log)"
+  exit 1
+fi
+grep -aq 'vi: frame rate limited to 30' smoke/limited.log || { echo "FAIL: the 30 fps cap did not start"; exit 1; }
+LIMITED_MAX=$( (grep -a '^fps ' smoke/limited.log || true) | awk '{ v=$2+0; if (v>m) m=v } END { printf "%.1f", m+0 }')
+LIMITED_LINES=$(grep -ac '^fps ' smoke/limited.log || true)
+[ "$LIMITED_LINES" -ge 2 ] || { echo "FAIL: the 30 fps run wrote no fps lines"; exit 1; }
+awk -v m="$LIMITED_MAX" 'BEGIN { exit !(m + 0 <= 34 && m + 0 >= 15) }' || { echo "FAIL: the 30 fps cap was not held (max $LIMITED_MAX)"; exit 1; }
 SHOTS=$(ls smoke/shot-*.png 2>/dev/null | wc -l)
 echo "Screenshots written: $SHOTS"
 [ "$SHOTS" -gt 0 ]

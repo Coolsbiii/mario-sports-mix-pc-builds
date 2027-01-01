@@ -30,13 +30,13 @@ valid_attachment() { case "$1" in none|nunchuk|classic) return 0 ;; esac; return
 
 # The labels the menu shows for each picture size: a scale the runtime accepts, from 1
 # (the Wii's own) to 4, or a fraction such as 5/2 (gx_draw.c's WII_RECOMP_SCALE).
-PICTURE_VALUES=(1 2 5/2 3/1 4)
-PICTURE_NAMES=('Wii native (1x)' '2x' '2.5x' '3x (as built)' '4x (sharpest)')
-ATTACHMENTS=(none nunchuk classic)
+PICTURE_VALUES=(4 3/1 5/2 2 1)
+PICTURE_NAMES=('4x - sharpest (needs a fast GPU)' '3x - recommended (as built)' '2.5x - lighter' '2x - fast' '1x - Wii size (fastest)')
+ATTACHMENTS=(nunchuk none classic)
 # Frame rate: the runtime's WII_RECOMP_FPS_LIMIT. 60 is the game's own timing; 0 unlocks
 # the frame rate so the game runs as fast as the PC draws (and shows fps in the title).
 FRAMERATE_VALUES=(60 30 0)
-FRAMERATE_NAMES=("60 fps (the game's own)" '30 fps' 'Unlimited (as fast as the PC draws)')
+FRAMERATE_NAMES=('60 fps - normal (smooth)' '30 fps - power saver' 'Unlimited - max speed')
 
 picture_name() {
   local i
@@ -52,6 +52,24 @@ framerate_name() {
     [ "${FRAMERATE_VALUES[$i]}" = "$1" ] && { printf '%s' "${FRAMERATE_NAMES[$i]}"; return 0; }
   done
   printf '%s' "$1"
+}
+
+attach_label() {
+  case "$1" in
+    nunchuk) printf '%s' 'Wii Remote + Nunchuk' ;;
+    none) printf '%s' 'Wii Remote only' ;;
+    classic) printf '%s' 'Classic Controller' ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+save_label() {
+  case "$1" in
+    current) printf '%s' 'keep my current save' ;;
+    fresh) printf '%s' 'start a new game' ;;
+    backup:*) printf '%s' "go back to ${1#backup:}" ;;
+    *) printf '%s' "$1" ;;
+  esac
 }
 
 load_config() {
@@ -141,7 +159,7 @@ pick() {  # pick <title> <option>...: leaves the 1-based choice in REPLY
 
 change_attachment() {  # change_attachment <player index, 0 to 3>
   local index=$1
-  pick "Player $((index + 1))'s remote" "${ATTACHMENTS[@]}" && ATTACH[$index]=${ATTACHMENTS[$((REPLY - 1))]}
+  pick "Player $((index + 1))'s remote" 'Wii Remote + Nunchuk' 'Wii Remote only' 'Classic Controller' && ATTACH[$index]=${ATTACHMENTS[$((REPLY - 1))]}
 }
 
 # The save tool (saves.py beside this script): lists, backs up, restores and prepares the
@@ -159,13 +177,13 @@ saves_menu() {
   local answer id
   while true; do
     echo
-    echo "Save data (this run starts from: $SAVE_CHOICE)"
-    echo " 1) Show the saves and backups"
-    echo " 2) Back up the save now"
+    echo "Save data - this run starts with: $(save_label "$SAVE_CHOICE")"
+    echo " 1) Show my saves and backups"
+    echo " 2) Back up my save now"
     echo " 3) Restore a backup now"
-    echo " 4) Start from a fresh Wii save (backs up the current save first)"
-    echo " 5) Start from a backup (backs up the current save first)"
-    echo " 6) Start from the current save"
+    echo " 4) Start a new game (keeps a backup of the current save first)"
+    echo " 5) Go back to an older save (keeps a backup of the current save first)"
+    echo " 6) Keep my current save"
     echo " b) Back"
     printf 'Choose: '
     IFS= read -r answer || return 0
@@ -176,7 +194,7 @@ saves_menu() {
          printf 'Backup id to restore: '
          IFS= read -r id || continue
          [ -n "$id" ] && saves_tool restore "$id" ;;
-      4) SAVE_CHOICE=fresh; echo "  The next Play starts with a fresh Wii save." ;;
+      4) SAVE_CHOICE=fresh; echo "  The next Play starts a new game." ;;
       5) saves_tool list
          printf 'Backup id to start from: '
          IFS= read -r id || continue
@@ -222,27 +240,29 @@ EOF
 menu() {
   while true; do
     echo
-    echo "Mario Sports Mix"
-    echo " 1) Picture size       $(picture_name "$PICTURE")"
-    echo " 2) Start fullscreen   $FULLSCREEN"
-    echo " 3) Sound              $SOUND"
-    echo " 4) Frame rate         $(framerate_name "$FRAMERATE")"
-    echo " 5) Player 1's remote  ${ATTACH[0]}"
-    echo " 6) Player 2's remote  ${ATTACH[1]}"
-    echo " 7) Player 3's remote  ${ATTACH[2]}"
-    echo " 8) Player 4's remote  ${ATTACH[3]}"
-    echo " 9) Save data          start from: $SAVE_CHOICE"
-    echo " 10) Controls          keyboard, mouse and controller bindings"
-    echo " p) Play"
-    echo " q) Quit"
+    echo "====================== Mario Sports Mix ======================"
+    echo " Press Enter or p to PLAY now - mouse and keyboard work right away."
+    echo "=============================================================="
+    echo " 1) Graphics quality    $(picture_name "$PICTURE")"
+    echo " 2) Frame rate          $(framerate_name "$FRAMERATE")"
+    echo " 3) Full screen         $([ "$FULLSCREEN" = yes ] && echo On || echo Off)"
+    echo " 4) Sound               $([ "$SOUND" = yes ] && echo On || echo Off)"
+    echo " 5) Player 1 remote     $(attach_label "${ATTACH[0]}")"
+    echo " 6) Player 2 remote     $(attach_label "${ATTACH[1]}")"
+    echo " 7) Player 3 remote     $(attach_label "${ATTACH[2]}")"
+    echo " 8) Player 4 remote     $(attach_label "${ATTACH[3]}")"
+    echo " 9) Save data           $(save_label "$SAVE_CHOICE")"
+    echo " 10) Controls help      keys, mouse and gamepad"
+    echo
+    echo " p) Play    q) Quit"
     printf 'Choose: '
     local answer
     IFS= read -r answer || answer=q
     case "$answer" in
-      1) pick 'Picture size' "${PICTURE_NAMES[@]}" && PICTURE=${PICTURE_VALUES[$((REPLY - 1))]} ;;
-      2) if [ "$FULLSCREEN" = yes ]; then FULLSCREEN=no; else FULLSCREEN=yes; fi ;;
-      3) if [ "$SOUND" = yes ]; then SOUND=no; else SOUND=yes; fi ;;
-      4) pick 'Frame rate' "${FRAMERATE_NAMES[@]}" && FRAMERATE=${FRAMERATE_VALUES[$((REPLY - 1))]} ;;
+      1) pick 'Graphics quality' "${PICTURE_NAMES[@]}" && PICTURE=${PICTURE_VALUES[$((REPLY - 1))]} ;;
+      2) pick 'Frame rate' "${FRAMERATE_NAMES[@]}" && FRAMERATE=${FRAMERATE_VALUES[$((REPLY - 1))]} ;;
+      3) if [ "$FULLSCREEN" = yes ]; then FULLSCREEN=no; else FULLSCREEN=yes; fi ;;
+      4) if [ "$SOUND" = yes ]; then SOUND=no; else SOUND=yes; fi ;;
       5|6|7|8) change_attachment $((answer - 5)) ;;
       9) saves_menu ;;
       10) echo; controls_text; printf 'Press Enter to go back: '; read -r _ || true ;;
@@ -282,5 +302,5 @@ export WII_RECOMP_SCALE="$PICTURE"
 export WII_RECOMP_FPS_LIMIT="$FRAMERATE"
 export LD_LIBRARY_PATH="$PLAY/lib:${LD_LIBRARY_PATH:-}"
 
-echo "Starting Mario Sports Mix: $(picture_name "$PICTURE"), $(framerate_name "$FRAMERATE"), fullscreen $FULLSCREEN, sound $SOUND."
+echo "Starting Mario Sports Mix: $(picture_name "$PICTURE"), $(framerate_name "$FRAMERATE"), full screen: $FULLSCREEN, sound: $SOUND."
 exec ./wii-recomp "games/$(basename "$GAME")" "$@"

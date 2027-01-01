@@ -21,8 +21,8 @@ scripts and is public so GitHub Actions runs free (the private repo's minutes ar
   menu buttons, the tutorial and how-to-play button textures and the icon fonts the HUD and
   messages use) as the PC key that does the job: A is the left mouse button, B the right,
   and the keyboard for the rest (see `scripts/controllers.ini`). The files are repacked with
-  `n.exe` from MSM-Deluxe-Tools. The launcher's **Controls...** button (and `launch.sh`
-  menu 9) lists both the keyboard/mouse and controller bindings; the motion actions
+  `n.exe` from MSM-Deluxe-Tools. The launcher's **All controls...** button (and `launch.sh`'s
+  Controls help) lists both the keyboard/mouse and controller bindings; the motion actions
   ("shake the Wii Remote": super shots, recovering balance) are **Q** on the keyboard and
   the **R shoulder** on a controller.
 - **HD texture packs**: drop a Dolphin-style texture pack's PNG or DDS files in
@@ -39,8 +39,11 @@ scripts and is public so GitHub Actions runs free (the private repo's minutes ar
   frame loop runs as fast as the PC draws, audio and input left on their real-time
   clocks). While the setting is on the window's title shows the fps and frame time in ms
   each second. `vi.c`, `gx_fifo.c`, `gx_draw.c` and `window.c` are patched by
-  `scripts/patch-runtime.py`; the play test also boots 45 s unlocked and reports the
-  highest fps in `fps.txt`.
+  `scripts/patch-runtime.py`; the play test also boots 45 s unlocked and 25 s capped at
+  30 fps, and reports each run's highest fps in `fps.txt` (the 30 fps cap must hold).
+- **First time?** Double-click `play\Launch.bat`, leave the settings alone and press the
+  green **PLAY** button: mouse and keyboard already work, and the main keys are printed in
+  the window (full list under **All controls...**).
 - **Save backups, restore and slots**: the launcher (`Launch.bat` / `launch.sh`) has Save
   data rows: it lists the game's saves, backs them up with timestamps into
   `play/save-backups/`, restores any backup, and starts from a chosen backup or from a fresh
