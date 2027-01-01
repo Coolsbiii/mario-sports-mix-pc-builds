@@ -17,6 +17,10 @@ export DISPLAY=:99
 Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 &
 XVFB_PID=$!
 trap 'kill "${GAME_PID:-}" "$XVFB_PID" "${WRITER_PID:-}" 2>/dev/null || true' EXIT
+# Wait for Xvfb to take its display before the game opens a window: launched straight
+# away it sometimes lost the race ("stop: no window system").
+for i in $(seq 1 100); do [ -S /tmp/.X11-unix/X99 ] && break; sleep 0.1; done
+sleep 0.5
 
 ICD=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -1 || true)
 [ -n "$ICD" ] && export VK_ICD_FILENAMES="$ICD"
